@@ -31,6 +31,13 @@ class GameArm {
     /// them would rebind it; libounce does not send it on the override.
     Handle loaderRoot() const { return loader_root_; }
     Result start(Handle filesystem_root, Handle bootstrap_process);
+    /// The FS-owned table is published only after the built-in resident and
+    /// its CodeFS hooks are installed. Zero means LayeredFS is not active.
+    Result setLayeredFsBindingTable(u64 address);
+    bool canInstallLayeredFs() const;
+    Handle filesystemProcessHandle() const;
+    u64 filesystemDomainTable() const;
+    const ounce::RetainedMemoryConfig& memoryChannel() const;
     void step();
     HenGameStatus status() const;
 
@@ -61,6 +68,7 @@ class GameArm {
     Result waitForProcess();
     Result capturePolicy();
     Result pollProcessExit();
+    Result publishCodeFsDonor(u64 object);
     Result restoreGate(Result result, State on_success = State::WaitProcess);
     void resumeAfterRestore(State target);
     Result inspectGameRequest(const u8 request[ounce::LoaderRequestSize], bool& game_mount,
@@ -79,6 +87,8 @@ class GameArm {
     Handle filesystem_notifier_ = INVALID_HANDLE;
     Handle filesystem_root_ = INVALID_HANDLE;
     Handle loader_root_ = INVALID_HANDLE;
+    u64 layeredfs_binding_table_ = 0;
+    u64 published_donor_object_ = 0;
     ounce::DomainMountConfig current_mount_ = {};
     std::optional<GameMemory> memory_;
     std::optional<GamePackage> package_;
