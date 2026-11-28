@@ -4,6 +4,7 @@
 #include "game_arm.hpp"
 #include "layeredfs_heap_channel.hpp"
 #include "../../layeredfs/codefs_bindings.hpp"
+#include "../../layeredfs/program_id.hpp"
 #include "../../common/package.hpp"
 #include "../../common/result.hpp"
 #include "../../libkaihen/source/cmif_server.hpp"
@@ -20,11 +21,6 @@ constexpr Result PathNotFound = MAKERESULT(2, 1);
 /// The content attributes of the game's code file system, in Loader's
 /// OpenCodeFileSystem request and in readSignedPolicy.
 constexpr u32 GameAttributes = 1;
-// Native titles observed here use the 0x04 namespace. This is the Switch 2
-// analogue of Atmosphere's ncm::IsApplicationId range check; the exact native
-// endpoints still need live qualification against more than one game title.
-constexpr u64 ApplicationProgramIdMin = 0x0400000000010000ull;
-constexpr u64 ApplicationProgramIdMax = 0x04ffffffffffffffull;
 constexpr u32 NativeNpadRevision = 5;
 constexpr char GamePackagePath[] = "@Sdcard:/kaihen/bin/game/exefs.nsp";
 constexpr char GameMainPath[] = "/kaihen/bin/game/main";
@@ -37,8 +33,9 @@ constexpr u64 CaptureIntervalNs = 1000000000;
 /// How long sampleR waits for each controller to post a new sample.
 constexpr u64 InputSampleIntervalNs = 50000000;
 
+/// Switch 2 games and Switch 2 Editions (04 IDs) and Switch 1 games (01).
 bool isApplicationProgram(u64 program_id) {
-    return program_id >= ApplicationProgramIdMin && program_id <= ApplicationProgramIdMax;
+    return LayeredFs::isApplicationProgramId(program_id);
 }
 
 /// The value of a fault trace: the trace point that preceded the fault in the
@@ -382,8 +379,8 @@ Result GameArm::parkGate() {
 }
 
 Result GameArm::inspectGameRequest(const u8 request[ounce::LoaderRequestSize],
-                                   bool& game_mount, u64& title, u8& storage) const {
-    game_mount = false;
+                                   GameRequest& kind, u64& title, u8& storage) const {
+    kind = GameRequest::Other;
     title = 0;
     storage = 0;
     ounce::CodeMountRequest decoded;
@@ -394,13 +391,13 @@ Result GameArm::inspectGameRequest(const u8 request[ounce::LoaderRequestSize],
     // Any application from any storage: the R selection decides which launch
     // is armed, not the title.
     const ounce::CodeMountArguments& arguments = decoded.arguments;
-    if (!decoded.open_code || arguments.content_attributes != GameAttributes ||
-        !isApplicationProgram(arguments.program_id)) {
+    if (!decoded.open_code || !isApplicationProgram(arguments.program_id)) {
         return 0;
     }
     title = arguments.program_id;
     storage = arguments.storage_id;
-    game_mount = true;
+    kind = arguments.content_attributes == GameAttributes
+        ? GameRequest::Game : GameRequest::UnsupportedGame;
     return 0;
 }
 
@@ -524,15 +521,23 @@ Result GameArm::receiveGameMount() {
     if (status_.mounts == 1 && !containsEntry(after, after_count, first_.address)) {
         first_closed_ = true;
     }
-    bool matching = false;
+    GameRequest kind = GameRequest::Other;
     u64 title = 0;
     u8 storage = 0;
-    rc = inspectGameRequest(request_, matching, title, storage);
-    trace_.write(GameTracePoint_RequestInspected, rc, matching ? 1 : 0);
+    rc = inspectGameRequest(request_, kind, title, storage);
+    trace_.write(GameTracePoint_RequestInspected, rc, static_cast<u32>(kind));
     if (R_FAILED(rc)) {
         return restoreGate(rc);
     }
-    if (!matching) {
+    if (kind == GameRequest::UnsupportedGame && status_.mounts == 0) {
+        // While the gate is parked, each of Loader's FS requests waits for
+        // this loop. Release it, so that a game R cannot replace starts as
+        // it would without R instead of loading at that pace.
+        active_title_ = title;
+        active_storage_ = storage;
+        return restoreGate(0, State::WaitProcess);
+    }
+    if (kind != GameRequest::Game) {
         return 0;
     }
     if (status_.mounts == 0) {

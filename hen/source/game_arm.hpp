@@ -42,6 +42,17 @@ class GameArm {
     HenGameStatus status() const;
 
   private:
+    /// What a request on the parked Loader session is.
+    enum class GameRequest : u32 {
+        /// Not a game's code mount: another command, or a system program's.
+        Other = 0,
+        /// A game's code mount, which R replaces with nx-hbloader.
+        Game = 1,
+        /// A game's code mount whose content attributes HEN does not
+        /// handle. HEN releases Loader so that the game starts natively.
+        UnsupportedGame = 2,
+    };
+
     enum class InputChoice {
         Unknown,
         Released,
@@ -71,7 +82,7 @@ class GameArm {
     Result publishCodeFsDonor(u64 object);
     Result restoreGate(Result result, State on_success = State::WaitProcess);
     void resumeAfterRestore(State target);
-    Result inspectGameRequest(const u8 request[ounce::LoaderRequestSize], bool& game_mount,
+    Result inspectGameRequest(const u8 request[ounce::LoaderRequestSize], GameRequest& kind,
                               u64& title, u8& storage) const;
     Result initializeInput();
     InputChoice sampleR();
