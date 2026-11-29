@@ -21,6 +21,8 @@ constexpr Result PathNotFound = MAKERESULT(2, 1);
 /// The content attributes of the game's code file system, in Loader's
 /// OpenCodeFileSystem request and in readSignedPolicy.
 constexpr u32 GameAttributes = 1;
+/// The content attributes of a Switch 1 game's code mount.
+constexpr u32 Switch1CodeAttributes = 0;
 constexpr u32 NativeNpadRevision = 5;
 constexpr char GamePackagePath[] = "@Sdcard:/kaihen/bin/game/exefs.nsp";
 constexpr char GameMainPath[] = "/kaihen/bin/game/main";
@@ -199,6 +201,31 @@ const ounce::RetainedMemoryConfig& GameArm::memoryChannel() const {
     return memory_config_;
 }
 
+/// Names the Switch 1 game whose code mounts serve nx-hbloader as rtld, or
+/// clears it with zero (codefs_bindings.hpp homebrew_program_id).
+Result GameArm::publishHomebrewProgram(u64 program_id) {
+    if (!layeredfs_binding_table_) {
+        return program_id ? MAKERESULT(Module_Libnx, LibnxError_NotInitialized) : 0;
+    }
+    const u64 address = layeredfs_binding_table_ +
+        offsetof(LayeredFs::CodeFsBindingTable, homebrew_program_id);
+    LayeredFsHeapChannel channel(memory_config_.storage,
+                                 memory_config_.pointer_offset,
+                                 memory_config_.data_offset);
+    R_TRY(channel.begin());
+    Result rc = channel.write(address, &program_id, sizeof(program_id));
+    if (R_SUCCEEDED(rc)) {
+        u64 observed = 0;
+        rc = channel.read(address, &observed, sizeof(observed));
+        if (R_SUCCEEDED(rc) && observed != program_id) rc = UnexpectedState;
+    }
+    const Result restore = channel.restore();
+    if (R_FAILED(rc)) return rc;
+    if (R_FAILED(restore)) return restore;
+    published_homebrew_program_ = program_id;
+    return 0;
+}
+
 Result GameArm::publishCodeFsDonor(u64 object) {
     if (!layeredfs_binding_table_) return 0;
     const u64 address = layeredfs_binding_table_ +
@@ -309,6 +336,9 @@ Result GameArm::openPackage() {
     }
 
     trace_.write(GameTracePoint_CycleEntered);
+    // A launch that never made its process must not leave the next launch
+    // of that game running nx-hbloader.
+    if (published_homebrew_program_) R_TRY(publishHomebrewProgram(0));
     status_.phase = HenGamePhase_OpeningPackage;
     status_.result = 0;
     status_.mounts = 0;
@@ -396,8 +426,14 @@ Result GameArm::inspectGameRequest(const u8 request[ounce::LoaderRequestSize],
     }
     title = arguments.program_id;
     storage = arguments.storage_id;
-    kind = arguments.content_attributes == GameAttributes
-        ? GameRequest::Game : GameRequest::UnsupportedGame;
+    if (arguments.content_attributes == GameAttributes) {
+        kind = GameRequest::Game;
+    } else if ((title >> 56) == 0x01 &&
+               arguments.content_attributes == Switch1CodeAttributes) {
+        kind = GameRequest::Switch1Game;
+    } else {
+        kind = GameRequest::UnsupportedGame;
+    }
     return 0;
 }
 
@@ -529,12 +565,16 @@ Result GameArm::receiveGameMount() {
     if (R_FAILED(rc)) {
         return restoreGate(rc);
     }
-    if (kind == GameRequest::UnsupportedGame && status_.mounts == 0) {
+    if ((kind == GameRequest::UnsupportedGame ||
+         kind == GameRequest::Switch1Game) && status_.mounts == 0) {
         // While the gate is parked, each of Loader's FS requests waits for
-        // this loop. Release it, so that a game R cannot replace starts as
-        // it would without R instead of loading at that pace.
+        // this loop, so release it. A Switch 1 game first has LayeredFS
+        // serve nx-hbloader as its rtld; without LayeredFS, or for any other
+        // game R cannot replace, the game starts as it would without R.
         active_title_ = title;
         active_storage_ = storage;
+        // A failure leaves the game to start normally.
+        if (kind == GameRequest::Switch1Game) publishHomebrewProgram(title);
         return restoreGate(0, State::WaitProcess);
     }
     if (kind != GameRequest::Game) {
@@ -606,6 +646,8 @@ Result GameArm::waitForProcess() {
         active_title_ = title;
     }
     status_.process_id = pid;
+    // Loader has made the process: its code mounts are done.
+    if (published_homebrew_program_) R_TRY(publishHomebrewProgram(0));
     if (capture_pending_) {
         state_ = State::CapturePolicy;
         return 0;

@@ -51,6 +51,10 @@ class GameArm {
         /// A game's code mount whose content attributes HEN does not
         /// handle. HEN releases Loader so that the game starts natively.
         UnsupportedGame = 2,
+        /// A Switch 1 game's code mount (01 ID, no content attributes).
+        /// HEN has LayeredFS serve nx-hbloader as the game's rtld, then
+        /// releases Loader.
+        Switch1Game = 3,
     };
 
     enum class InputChoice {
@@ -80,6 +84,7 @@ class GameArm {
     Result capturePolicy();
     Result pollProcessExit();
     Result publishCodeFsDonor(u64 object);
+    Result publishHomebrewProgram(u64 program_id);
     Result restoreGate(Result result, State on_success = State::WaitProcess);
     void resumeAfterRestore(State target);
     Result inspectGameRequest(const u8 request[ounce::LoaderRequestSize], GameRequest& kind,
@@ -100,6 +105,7 @@ class GameArm {
     Handle loader_root_ = INVALID_HANDLE;
     u64 layeredfs_binding_table_ = 0;
     u64 published_donor_object_ = 0;
+    u64 published_homebrew_program_ = 0;
     ounce::DomainMountConfig current_mount_ = {};
     std::optional<GameMemory> memory_;
     std::optional<GamePackage> package_;
