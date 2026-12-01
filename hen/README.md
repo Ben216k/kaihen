@@ -71,7 +71,7 @@ version 14:
 | 24 `GetLayeredFsStatus` | the built-in LayeredFS resident's status |
 | 25 `GetApplicationLaunchStatus` | the application creation hook and the last resume |
 | 26 `GetCurrentGameProcessHandle` | a copy of the current application's retained process handle, when RO has supplied one |
-| 27 `GetFilesystemProcess` | a copy of FS's process handle, for a listed plugin only |
+| 27 `GetFilesystemProcess` | a copy of FS's process handle, for `kaihen/patch.h` |
 
 The FS root is already initialized. libounce installs it as the `fsp-srv`
 override and clones it without sending `SetCurrentProcess`, which would
