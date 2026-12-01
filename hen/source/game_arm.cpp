@@ -32,7 +32,8 @@ constexpr char GamePackageFile[] = "/kaihen/bin/game/exefs.nsp";
 /// a second, while the game runs.
 constexpr u32 CaptureAttempts = 20;
 constexpr u64 CaptureIntervalNs = 1000000000;
-/// How long sampleR waits for each controller to post a new sample.
+/// How long sampleOverrideButton waits for each controller to post a new
+/// sample.
 constexpr u64 InputSampleIntervalNs = 50000000;
 
 /// Switch 2 games and Switch 2 Editions (04 IDs) and Switch 1 games (01).
@@ -375,7 +376,7 @@ Result GameArm::openPackage() {
 }
 
 Result GameArm::waitForInput() {
-    if (sampleR() != InputChoice::Pressed) {
+    if (sampleOverrideButton() != InputChoice::Pressed) {
         return 0;
     }
 
@@ -463,7 +464,7 @@ Result GameArm::initializeInput() {
     return rc;
 }
 
-GameArm::InputChoice GameArm::sampleR() {
+GameArm::InputChoice GameArm::sampleOverrideButton() {
     constexpr HidNpadIdType ids[] = {
         HidNpadIdType_No1, HidNpadIdType_No2, HidNpadIdType_No3,
         HidNpadIdType_No4, HidNpadIdType_No5, HidNpadIdType_No6,
@@ -499,7 +500,7 @@ GameArm::InputChoice GameArm::sampleR() {
             continue;
         }
         fresh = true;
-        if (state.buttons & HidNpadButton_R) {
+        if (state.buttons & override_button_) {
             trace_.write(GameTracePoint_InputSample, 0, static_cast<u32>(index + 1));
             return InputChoice::Pressed;
         }

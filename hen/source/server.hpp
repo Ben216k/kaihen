@@ -6,6 +6,7 @@
 #include "game_arm.hpp"
 #include "sm_proxy.hpp"
 #include "layeredfs_controller.hpp"
+#include "config.hpp"
 #include "../../libkaihen/source/cmif_server.hpp"
 
 /// HEN's IPC server. It serves the mig:usr control port, on which the
@@ -129,6 +130,7 @@ class HenServer {
     PluginRecord plugins_[HEN_MAX_PLUGINS] = {};
     u32 plugin_count_ = 0;
     HenStatus status_ = {};
+    KaihenConfig config_ = {};
     GameArm game_ = {};
     /// Borrows game_ and sm_proxy_, so it is declared after them. The adopt
     /// commands also lend it fs_root_ and sm_session_.
