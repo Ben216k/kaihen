@@ -542,7 +542,11 @@ Result HenServer::startGameArm(Handle bootstrap_process) {
     rc = game_.start(root, bootstrap_process);
     if (R_FAILED(rc)) {
         svcCloseHandle(root);
+        return rc;
     }
+    // Game arming has set up input; the hang key reads it from here on. It
+    // is an aid, so a thread that cannot start leaves arming as it is.
+    hang_key_.start(&fs_root_, &sm_session_);
     return rc;
 }
 
