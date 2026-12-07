@@ -70,6 +70,37 @@ class PluginLauncher {
     }
     /// True once the thread has finished; ends the action and returns it.
     bool takeOutcome(Outcome* out);
+    /// A HEN reload runs the functions below on a thread of its own while no
+    /// action runs.
+
+    /// A plugin for stopPlugins.
+    struct RunningPlugin {
+        u64 process;
+        Handle control; ///< Borrowed, or INVALID_HANDLE.
+        bool closing;   ///< It was asked to exit already.
+    };
+    /// Gives a new HEN what it needs, on its mig:usr session.
+    using HandOverHen = Result (*)(void* context, Service* hen);
+
+    /// Starts the HEN at /kaihen/bin/hen/main beside this one and runs
+    /// hand_over with it. On success *out_session is the caller's. On failure
+    /// the new process is gone.
+    Result startHen(HandOverHen hand_over, void* context, u64* out_process,
+                    Handle* out_session);
+    /// Starts the RO at /kaihen/bin/ro/main beside the running one, whose
+    /// program it runs as. On failure the new process is gone.
+    Result startRo(u64 program_id, u64* out_process);
+    /// Asks the plugins to exit, waits 5 seconds, and ends those that are
+    /// left, as well as every other process of HEN's program between
+    /// own_process and new_process: a plugin starts after its HEN.
+    Result stopPlugins(const RunningPlugin* plugins, u32 count, u64 own_process,
+                       u64 new_process);
+    bool processExists(u64 process) const;
+    /// Ends a process and waits until it is gone.
+    Result endProcess(u64 process);
+    /// Gives Loader its session back.
+    void restoreGate(GameGate& gate);
+
     HenPluginStage stage() const { return stage_.load(std::memory_order_relaxed); }
 
   private:
@@ -87,20 +118,23 @@ class PluginLauncher {
     Result openProcessManager();
     Result checkExecutable(const char* path);
     Result preparePackage();
+    Result writePackage();
     Result stopOldProcess();
     Result waitForExit(bool* out_refused);
     Result sendExitRequest(u64 process, Handle control);
     ExitRequestCall** findExitRequest(u64 process);
     void releaseExitRequest(ExitRequestCall** link);
     Result startNewProcess();
-    Result launchProcess(u64* out_process);
+    Result startProcess(u64 process);
+    Result launchProcess(u64 program_id, u64* out_process);
     Result parkAndLaunch(GameMemory& memory, GameMount& mount, LaunchCall& call,
                          bool* out_launched);
     Result exchangeCodeMount(GameGate& gate, GameMount& mount, const LaunchCall& call);
-    void restoreGate(GameGate& gate);
+    Result startThreadAndHandOff(HandoffCall& call, u64 process);
+    static Result adoptPlugin(HandoffCall& call);
+    static Result adoptHen(HandoffCall& call);
     Result handOff(u64 process);
     void abandonHandOff(HandoffCall& call, u64 process);
-    bool processExists(u64 process) const;
     Result terminate(u64 process);
 
     GameArm& game_;

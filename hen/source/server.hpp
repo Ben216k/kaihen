@@ -7,6 +7,8 @@
 #include "sm_proxy.hpp"
 #include "layeredfs_controller.hpp"
 #include "plugin_launcher.hpp"
+#include "hen_reloader.hpp"
+#include "ro_reloader.hpp"
 #include "config.hpp"
 #include "hang_key.hpp"
 #include "../../libkaihen/source/cmif_server.hpp"
@@ -26,7 +28,7 @@ class HenServer {
     /// Registers mig:usr.
     Result initialize();
 
-    /// Serves requests until a kernel call fails.
+    /// Serves requests until a kernel call fails, or a new HEN takes over.
     Result run();
 
   private:
@@ -145,6 +147,36 @@ class HenServer {
     void finishPluginAction(const PluginLauncher::Outcome& outcome);
     HenPluginActionStatus pluginActionStatus() const;
 
+    // HEN reloads, in the old HEN
+    Result requestReload();
+    Result requestReloadFromApplication(u32 index, Handle* out_client);
+    void closeReloadClient();
+    void stepReload();
+    Result beginReload();
+    Result openOwnSession(Handle* out_client);
+    /// PM may not answer while a plugin's launch or a reload holds Loader.
+    bool launchesProcess() const {
+        return launcher_.ownsGate() || reloader_.busy() || ro_reloader_.busy();
+    }
+    HenReloadStatus reloadStatus() const;
+    void writeReloadFile() const;
+
+    // HEN reloads, in the new HEN
+    Result prepareTakeover(const HenReloadBegin& begin);
+    Result adoptReloadClient(Handle session, Handle process);
+    Result finishTakeover(const HenReloadFinish& finish);
+    void stepTakeover();
+    void beginRoReload();
+    void stepRoReload();
+    /// The old RO is gone and the new one does not answer.
+    bool roLost() const {
+        return reload_status_.phase == HenReloadPhase_Failed &&
+            reload_status_.stage == HenReloadStage_ReplaceRo;
+    }
+    void continueTakeover();
+    void findReloadPlugins();
+    void stepReloadPlugins();
+
     Handle port_ = INVALID_HANDLE;
     Handle fs_root_ = INVALID_HANDLE;
     HangKey hang_key_;
@@ -172,4 +204,29 @@ class HenServer {
     HenPluginActionRequest action_ = {};
     HenPluginActionStatus action_status_ = {};
     u64 action_deadline_ = 0;
+    /// Borrows the members above it.
+    HenReloader reloader_;
+    RoReloader ro_reloader_;
+    RoReloader::Outcome ro_outcome_ = {};
+    HenReloadStatus reload_status_ = {};
+    u64 reload_next_check_ = 0;
+    bool exit_requested_ = false;
+    /// The application that stays open during the reload, or zero. The old
+    /// HEN also has the server end of its session with the new one, and the
+    /// index of its session with this one.
+    u64 reload_client_process_ = 0;
+    Handle reload_client_session_ = INVALID_HANDLE;
+    u32 reload_client_index_ = 0;
+    /// The HEN that this one replaces, until it has exited.
+    u64 old_hen_process_ = 0;
+    bool takeover_finished_ = false;
+    u64 takeover_deadline_ = 0;
+    /// The old HEN left nothing in FS that its RO still has to undo.
+    bool takeover_clean_ = false;
+    /// The plugins to start after a reload, or null.
+    HenPluginName* reload_plugins_ = nullptr;
+    u32 reload_plugin_count_ = 0;
+    u32 reload_plugin_next_ = 0;
+    u32 reload_plugin_attempts_ = 0;
+    bool reload_plugin_starting_ = false;
 };
