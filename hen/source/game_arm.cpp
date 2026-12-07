@@ -389,8 +389,22 @@ Result GameArm::openPackage() {
     return 0;
 }
 
+/// Only PM's answer that no application exists counts as none: Loader is
+/// not parked on a lookup that failed some other way.
+bool GameArm::applicationRunning() {
+    u64 process_id = 0;
+    return pmdmntGetApplicationProcessId(&process_id) != ProcessNotFound;
+}
+
 Result GameArm::waitForInput() {
     if (sampleOverrideButton() != InputChoice::Pressed) {
+        return 0;
+    }
+    // The button counts only while no application runs. Under a running
+    // game it would park Loader until the next game's code mount, and a
+    // program that starts in that time (an applet, creport) hangs the
+    // system.
+    if (applicationRunning()) {
         return 0;
     }
 

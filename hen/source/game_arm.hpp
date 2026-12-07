@@ -94,6 +94,7 @@ class GameArm {
 
     Result openPackage();
     Result waitForInput();
+    bool applicationRunning();
     Result parkGate();
     Result receiveGameMount();
     Result waitForProcess();
