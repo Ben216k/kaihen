@@ -84,6 +84,12 @@ struct PluginLauncher::LaunchCall {
 /// lookup until some process registers the name.
 struct PluginLauncher::HandoffCall {
     PluginLauncher* launcher = nullptr;
+    /// Uses the session. On success it may take it by clearing it.
+    Result (*transfer)(HandoffCall& call) = nullptr;
+    HandOverHen hand_over = nullptr;
+    void* context = nullptr;
+    Handle session = INVALID_HANDLE;
+    Handle hen_session = INVALID_HANDLE;
     Result result = 0;
     Handle release = INVALID_HANDLE;
     Handle ready = INVALID_HANDLE;
@@ -178,6 +184,10 @@ Result PluginLauncher::preparePackage() {
     std::snprintf(package_path_, sizeof(package_path_), "/kaihen/plugin-packages/%s.nsp", name);
     std::snprintf(package_name_, sizeof(package_name_),
                   "@Sdcard:/kaihen/plugin-packages/%s.nsp", name);
+    return writePackage();
+}
+
+Result PluginLauncher::writePackage() {
     R_TRY(checkExecutable(executable_path_));
     if (!policy_.size) {
         R_TRY(readSignedPolicy(game_.loaderRoot(), program_id_, NcmStorageId_BuiltInSystem,
@@ -307,13 +317,17 @@ Result PluginLauncher::stopOldProcess() {
 // Starting
 //-----------------------------------------------------------------------------
 
+Result PluginLauncher::startProcess(u64 process) {
+    const Result rc = pmdmntStartProcess(process);
+    return rc == ProcessAlreadyStarted ? 0 : rc;
+}
+
 Result PluginLauncher::startNewProcess() {
     u64 process = 0;
-    Result rc = launchProcess(&process);
+    Result rc = launchProcess(program_id_, &process);
     if (R_SUCCEEDED(rc)) {
         mark(HenPluginStage_Start);
-        rc = pmdmntStartProcess(process);
-        if (rc == ProcessAlreadyStarted) rc = 0;
+        rc = startProcess(process);
     }
     if (R_SUCCEEDED(rc)) rc = handOff(process);
     if (R_FAILED(rc)) {
@@ -336,17 +350,17 @@ void PluginLauncher::launchMain(void* argument) {
     call->finished.store(true, std::memory_order_release);
 }
 
-/// Creates the plugin's process, suspended. *out_process is also set when
+/// Creates the package's process, suspended. *out_process is also set when
 /// it fails after PM made a process, which then has the stock program's
 /// code: the caller ends it without starting it.
-Result PluginLauncher::launchProcess(u64* out_process) {
+Result PluginLauncher::launchProcess(u64 program_id, u64* out_process) {
     mark(HenPluginStage_Launch);
     GameMemory memory(game_.memoryChannel(), game_.readerSession(),
                       game_.filesystemProcessHandle());
     R_TRY(memory.begin());
 
     ounce::DomainMountConfig config = game_.mountConfig();
-    config.title = program_id_;
+    config.title = program_id;
     GamePackage package(memory, fs_root_);
     Result rc = package.open(package_name_, config);
     if (R_FAILED(rc)) {
@@ -356,7 +370,7 @@ Result PluginLauncher::launchProcess(u64* out_process) {
 
     GameMount mount(memory, config);
     LaunchCall call;
-    call.program_id = program_id_;
+    call.program_id = program_id;
     for (u32 attempt = 0; attempt < ParkAttempts; attempt++) {
         bool launched = false;
         rc = parkAndLaunch(memory, mount, call, &launched);
@@ -417,7 +431,7 @@ Result PluginLauncher::exchangeCodeMount(GameGate& gate, GameMount& mount,
 
         ounce::CodeMountRequest decoded;
         R_TRY(ounce::decodeCodeMountRequest(request, game_.mountConfig().root_id, decoded));
-        if (!decoded.open_code || decoded.arguments.program_id != program_id_) continue;
+        if (!decoded.open_code || decoded.arguments.program_id != call.program_id) continue;
         R_UNLESS(decoded.arguments.content_attributes == ProgramAttributes &&
                      decoded.arguments.storage_id == NcmStorageId_BuiltInSystem,
                  UnexpectedState);
@@ -448,31 +462,45 @@ void PluginLauncher::handoffMain(void* argument) {
     PluginLauncher& self = *call->launcher;
     TipcService sm = {};
     tipcCreate(&sm, self.sm_session_);
-    Handle session = INVALID_HANDLE;
     const SmServiceName name = smEncodeName("mig:usr");
     Result rc = tipcDispatchIn(&sm, 1, name,
         .out_handle_attrs = {SfOutHandleAttr_HipcMove},
-        .out_handles = &session,
+        .out_handles = &call->session,
     );
     call->looked_up.store(true, std::memory_order_release);
 
-    Handle plugin_sm = INVALID_HANDLE;
-    Handle plugin_root = INVALID_HANDLE;
     if (R_SUCCEEDED(rc) && call->abandoned.load(std::memory_order_acquire))
         rc = KERNELRESULT(TimedOut);
-    if (R_SUCCEEDED(rc)) rc = self.sm_proxy_.openSession(&plugin_sm);
+    if (R_SUCCEEDED(rc)) rc = call->transfer(*call);
+    ounce::closeHandle(&call->session);
+    call->result = rc;
+    call->finished.store(true, std::memory_order_release);
+}
+
+Result PluginLauncher::adoptPlugin(HandoffCall& call) {
+    PluginLauncher& self = *call.launcher;
+    Handle plugin_sm = INVALID_HANDLE;
+    Handle plugin_root = INVALID_HANDLE;
+    Result rc = self.sm_proxy_.openSession(&plugin_sm);
     if (R_SUCCEEDED(rc)) rc = cmifCloneCurrentObject(self.fs_root_, &plugin_root);
     if (R_SUCCEEDED(rc)) {
         Service plugin = {};
-        serviceCreate(&plugin, session);
+        serviceCreate(&plugin, call.session);
         rc = pluginAdoptHandles(&plugin, plugin_sm, plugin_root,
-                                &call->release, &call->ready, &call->control);
+                                &call.release, &call.ready, &call.control);
     }
     ounce::closeHandle(&plugin_sm);
     ounce::closeHandle(&plugin_root);
-    ounce::closeHandle(&session);
-    call->result = rc;
-    call->finished.store(true, std::memory_order_release);
+    return rc;
+}
+
+Result PluginLauncher::adoptHen(HandoffCall& call) {
+    Service hen = {};
+    serviceCreate(&hen, call.session);
+    R_TRY(call.hand_over(call.context, &hen));
+    call.hen_session = call.session;
+    call.session = INVALID_HANDLE;
+    return 0;
 }
 
 /// Ends a handoff that the plugin will not complete. SM answers requests on
@@ -496,12 +524,9 @@ void PluginLauncher::abandonHandOff(HandoffCall& call, u64 process) {
     }
 }
 
-/// Gives the plugin its SM session and FS root, as the bootstrap does, and
-/// waits for it to be ready. A plugin that is not ready in time keeps
-/// running without its service.
-Result PluginLauncher::handOff(u64 process) {
-    mark(HenPluginStage_Handoff);
-    HandoffCall call;
+/// Runs the call's lookup and transfer on a thread of their own, for as long
+/// as the process lives and takes no more than 8 seconds.
+Result PluginLauncher::startThreadAndHandOff(HandoffCall& call, u64 process) {
     call.launcher = this;
     R_TRY(startThread(&call.thread, handoffMain, &call, CallStackSize));
     const Deadline deadline(HandoffNs);
@@ -515,8 +540,17 @@ Result PluginLauncher::handOff(u64 process) {
         svcSleepThread(ProcessPollNs);
     }
     joinThread(&call.thread);
+    return abandoned ? KAIHEN_RESULT_PLUGIN_EXITED : call.result;
+}
 
-    Result rc = abandoned ? KAIHEN_RESULT_PLUGIN_EXITED : call.result;
+/// Gives the plugin its SM session and FS root, as the bootstrap does, and
+/// waits for it to be ready. A plugin that is not ready in time keeps
+/// running without its service.
+Result PluginLauncher::handOff(u64 process) {
+    mark(HenPluginStage_Handoff);
+    HandoffCall call;
+    call.transfer = adoptPlugin;
+    Result rc = startThreadAndHandOff(call, process);
     if (R_SUCCEEDED(rc)) {
         mark(HenPluginStage_Ready);
         rc = svcSignalEvent(call.release);
@@ -537,5 +571,106 @@ Result PluginLauncher::handOff(u64 process) {
         outcome_.new_control = call.control;
     else
         ounce::closeHandle(&call.control);
+    return rc;
+}
+
+//-----------------------------------------------------------------------------
+// HEN reloads
+//-----------------------------------------------------------------------------
+
+Result PluginLauncher::startHen(HandOverHen hand_over, void* context, u64* out_process,
+                                Handle* out_session) {
+    *out_process = 0;
+    *out_session = INVALID_HANDLE;
+    R_TRY(openProcessManager());
+    std::snprintf(executable_path_, sizeof(executable_path_), "/kaihen/bin/hen/main");
+    std::snprintf(package_path_, sizeof(package_path_), "/kaihen/bin/hen/reload.nsp");
+    std::snprintf(package_name_, sizeof(package_name_), "@Sdcard:/kaihen/bin/hen/reload.nsp");
+    R_TRY(writePackage());
+
+    u64 process = 0;
+    HandoffCall call;
+    Result rc = launchProcess(program_id_, &process);
+    if (R_SUCCEEDED(rc)) rc = startProcess(process);
+    if (R_SUCCEEDED(rc)) {
+        call.transfer = adoptHen;
+        call.hand_over = hand_over;
+        call.context = context;
+        rc = startThreadAndHandOff(call, process);
+    }
+    if (R_FAILED(rc)) {
+        ounce::closeHandle(&call.hen_session);
+        if (process) terminate(process);
+        return rc;
+    }
+    *out_process = process;
+    *out_session = call.hen_session;
+    return 0;
+}
+
+Result PluginLauncher::startRo(u64 program_id, u64* out_process) {
+    *out_process = 0;
+    R_TRY(openProcessManager());
+    constexpr char ExecutablePath[] = "/kaihen/bin/ro/main";
+    constexpr char PackagePath[] = "/kaihen/bin/ro/reload.nsp";
+    std::snprintf(package_name_, sizeof(package_name_), "@Sdcard:%s", PackagePath);
+    R_TRY(checkExecutable(ExecutablePath));
+    auto* policy = new (std::nothrow) SignedPolicy;
+    R_UNLESS(policy, MAKERESULT(Module_Libnx, LibnxError_OutOfMemory));
+    Result rc = readSignedPolicy(game_.loaderRoot(), program_id, NcmStorageId_BuiltInSystem,
+                                 ProgramAttributes, policy);
+    if (R_SUCCEEDED(rc)) rc = writeExeFsPackage(fs_root_, ExecutablePath, PackagePath, *policy);
+    delete policy;
+    R_TRY(rc);
+
+    u64 process = 0;
+    rc = launchProcess(program_id, &process);
+    if (R_SUCCEEDED(rc)) rc = startProcess(process);
+    if (R_FAILED(rc)) {
+        if (process) terminate(process);
+        return rc;
+    }
+    *out_process = process;
+    return 0;
+}
+
+Result PluginLauncher::endProcess(u64 process) {
+    R_TRY(openProcessManager());
+    return terminate(process);
+}
+
+Result PluginLauncher::stopPlugins(const RunningPlugin* plugins, u32 count, u64 own_process,
+                                   u64 new_process) {
+    for (u32 index = 0; index < count; index++) {
+        const RunningPlugin& plugin = plugins[index];
+        if (plugin.process && plugin.control != INVALID_HANDLE && !plugin.closing)
+            sendExitRequest(plugin.process, plugin.control);
+    }
+
+    // Only a plugin that is working on its exit is worth waiting for.
+    const Deadline deadline(ExitNs);
+    for (bool waiting = true; waiting && !deadline.passed();) {
+        waiting = false;
+        for (ExitRequestCall* call = exit_requests_; call; call = call->next) {
+            const bool refused = call->finished.load(std::memory_order_acquire) &&
+                R_FAILED(call->result) && call->result != KERNELRESULT(ConnectionClosed);
+            waiting = waiting || (!refused && processExists(call->process));
+        }
+        for (u32 index = 0; index < count; index++) {
+            waiting = waiting || (plugins[index].closing && plugins[index].process &&
+                                  processExists(plugins[index].process));
+        }
+        if (waiting) svcSleepThread(ProcessPollNs);
+    }
+
+    Result rc = 0;
+    for (u64 process = own_process + 1; process < new_process; process++) {
+        u64 program = 0;
+        if (R_FAILED(pmdmntGetProgramId(&program, process)) || program != program_id_) continue;
+        const Result ended = terminate(process);
+        if (R_FAILED(ended)) rc = ended;
+    }
+    // A call that is left belongs to a process that PM would not end. This
+    // process's exit ends it.
     return rc;
 }
