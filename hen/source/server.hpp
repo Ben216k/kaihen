@@ -8,6 +8,7 @@
 #include "layeredfs_controller.hpp"
 #include "plugin_launcher.hpp"
 #include "config.hpp"
+#include "hang_key.hpp"
 #include "../../libkaihen/source/cmif_server.hpp"
 
 /// HEN's IPC server. It serves the mig:usr control port, on which the
@@ -146,6 +147,7 @@ class HenServer {
 
     Handle port_ = INVALID_HANDLE;
     Handle fs_root_ = INVALID_HANDLE;
+    HangKey hang_key_;
     /// FS's SM session. Only the SM proxy uses it: programs get proxy
     /// sessions (GetServiceManager).
     Handle sm_session_ = INVALID_HANDLE;
