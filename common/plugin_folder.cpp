@@ -73,7 +73,25 @@ PluginToolbox readToolbox(FsFileSystem* sd, const char* name) {
     return toolbox;
 }
 
-/// Checks /kaihen/plugins/<name> for <name>.nso and reads its toolbox.json.
+/// Whether the file is a complete NSO. A truncated copy, or a file that is not
+/// an NSO, is never packaged or launched.
+bool isCompleteExecutable(FsFileSystem* sd, const char* path) {
+    FsFile file = {};
+    if (R_FAILED(fsFsOpenFile(sd, path, FsOpenMode_Read, &file)))
+        return false;
+    u8 header[NsoHeaderSize];
+    s64 size = 0;
+    u64 count = 0;
+    const bool complete = R_SUCCEEDED(fsFileGetSize(&file, &size)) && size >= 0 &&
+        R_SUCCEEDED(fsFileRead(&file, 0, header, sizeof(header), FsReadOption_None,
+                               &count)) &&
+        count == sizeof(header) && isCompleteNso(header, static_cast<u64>(size));
+    fsFileClose(&file);
+    return complete;
+}
+
+/// Checks /kaihen/plugins/<name> for a complete <name>.nso and reads its
+/// toolbox.json.
 PluginFolder inspectFolder(FsFileSystem* sd, const char* name) {
     PluginFolder folder = {};
     folder.load_priority = PluginToolbox{}.load_priority;
@@ -89,6 +107,10 @@ PluginFolder inspectFolder(FsFileSystem* sd, const char* name) {
     if (!pluginFilePath(executable, sizeof(executable), "", name, ".nso") ||
         !isFile(sd, executable)) {
         folder.state = PluginFolderState_NoExecutable;
+        return folder;
+    }
+    if (!isCompleteExecutable(sd, executable)) {
+        folder.state = PluginFolderState_BadExecutable;
         return folder;
     }
     const PluginToolbox toolbox = readToolbox(sd, name);

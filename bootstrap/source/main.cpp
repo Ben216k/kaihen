@@ -46,6 +46,8 @@ enum PluginOutcome : u32 {
     PluginOutcome_AutoStartOff,    ///< Not started: its toolbox.json says "auto_start": false.
     PluginOutcome_NoExecutable,    ///< Not started: its folder has no <name>.nso.
     PluginOutcome_MoveFailed,      ///< Not started: <name>.nso could not be moved into its folder.
+    PluginOutcome_BadExecutable,   ///< Not started: <name>.nso is incomplete or not an NSO.
+    PluginOutcome_LaunchRefused,   ///< Not started: PM could not create its process.
 };
 
 struct LaunchState {
@@ -64,6 +66,9 @@ struct LaunchState {
     Result gate_restore_result = 0;
     Result channel_restore_result = 0;
     bool gate_restore_pending = false;
+    /// The last launch failed before any process was created, and the Loader
+    /// gate and memory channel were restored: nothing of it is left running.
+    bool launch_refused = false;
     u64 thread = 0;
     u32 mounts = 0;
     bool exchanged = false;
@@ -476,6 +481,7 @@ static void _launchOne(LaunchState* args, ounce::CompilerTlsScope& tls,
     args->mounts = 0;
     args->exchanged = false;
     args->gate_restore_pending = false;
+    args->launch_refused = false;
     args->gate_restore_result = 0;
     args->channel_restore_result = 0;
     BootstrapMemory memory(args->input.memory, args->reader_session,
@@ -518,6 +524,9 @@ static void _launchOne(LaunchState* args, ounce::CompilerTlsScope& tls,
         package.close();
         args->mark(BootstrapOperation_Launch);
         args->result = args->pm.result;
+        // PM creates no process when the launch fails, for example when
+        // Loader rejects the NSO.
+        args->launch_refused = !args->gate_restore_pending && !args->pm.pid;
         return;
     }
     if (!args->exchanged ||
@@ -587,6 +596,13 @@ static void _launchPlugin(LaunchState* args, ounce::CompilerTlsScope& tls,
 
     args->current_outcome = PluginOutcome_Running;
     _launchOne(args, tls, package_name, true);
+    if (R_FAILED(args->result) && args->launch_refused) {
+        // Nothing of the plugin runs and the gate is back with Loader, so the
+        // next plugin can start.
+        _launchRecordPlugin(args, name, PluginOutcome_LaunchRefused);
+        args->result = 0;
+        return;
+    }
     _launchRecordPlugin(args, name,
         R_FAILED(args->result) ? PluginOutcome_StartFailed : args->current_outcome);
 }
@@ -635,6 +651,8 @@ static const char* _launchPluginOutcomeText(PluginOutcome outcome) {
     case PluginOutcome_AutoStartOff:    return "not started: auto_start is false in its toolbox.json";
     case PluginOutcome_NoExecutable:    return "not started: no <name>.nso in its folder";
     case PluginOutcome_MoveFailed:      return "not started: its .nso could not be moved into its folder";
+    case PluginOutcome_BadExecutable:   return "not started: <name>.nso is incomplete or not an NSO";
+    case PluginOutcome_LaunchRefused:   return "not started: the system could not load it";
     }
     return "unknown";
 }
@@ -679,6 +697,7 @@ static PluginOutcome _launchSkippedOutcome(ounce::PluginFolderState state) {
     switch (state) {
     case ounce::PluginFolderState_AutoStartOff: return PluginOutcome_AutoStartOff;
     case ounce::PluginFolderState_NoExecutable: return PluginOutcome_NoExecutable;
+    case ounce::PluginFolderState_BadExecutable: return PluginOutcome_BadExecutable;
     default:                                    return PluginOutcome_NameTooLong;
     }
 }

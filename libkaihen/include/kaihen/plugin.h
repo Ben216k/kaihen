@@ -20,10 +20,11 @@
  * pluginRuntimeInitialize() returns. Signal the event (svcSignalEvent) once
  * the plugin's own setup is done. A plugin that is not ready in time keeps
  * running, but HEN does not list its service. The bootstrap skips a plugin
- * whose folder name is too long or whose package it cannot write. It stops
- * startup, without HEN, when starting a plugin process or handing it the
- * services fails. /kaihen/plugin-status.txt says what happened to each
- * plugin.
+ * whose folder name is too long, whose .nso is incomplete, whose package it
+ * cannot write, or whose process the system refuses to create, and goes on
+ * with the next one. It stops starting plugins, without HEN, when starting
+ * a plugin process that exists or handing it the services fails.
+ * /kaihen/plugin-status.txt says what happened to each plugin.
  *
  * A plugin has no services before pluginRuntimeInitialize(), so it replaces
  * libounce's application setup and sets a heap of its own:

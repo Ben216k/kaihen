@@ -276,6 +276,7 @@ enum PluginFolderState : u8 {
     PluginFolderState_Start,        ///< Started at boot and by a HEN reload.
     PluginFolderState_AutoStartOff, ///< toolbox.json has "auto_start": false.
     PluginFolderState_NoExecutable, ///< The folder has no <name>.nso.
+    PluginFolderState_BadExecutable, ///< <name>.nso is incomplete or not an NSO.
     PluginFolderState_NameTooLong,  ///< The name has PluginNameSize characters or more.
 };
 

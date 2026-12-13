@@ -51,6 +51,8 @@ void testStatusFile() {
         "off: not started: auto_start is false in its toolbox.json\n"
         "empty: not started: no <name>.nso in its folder\n"
         "stuck: not started: its .nso could not be moved into its folder\n"
+        "bad: not started: <name>.nso is incomplete or not an NSO\n"
+        "refused: not started: the system could not load it\n"
         "third: running, but not ready after 5 seconds; its service is not listed";
     const char* cursor = text;
     const char* end = text + sizeof(text) - 1;

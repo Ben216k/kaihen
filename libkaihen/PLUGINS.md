@@ -23,10 +23,12 @@ concurrent FS calls. Its returned ready event
 belongs to the runtime; the plugin signals it after its own initialization.
 The bootstrap waits up to 5 seconds for it. A plugin that is not ready by
 then keeps running, but HEN does not list its service. The bootstrap skips a
-plugin whose folder name is too long or whose package it cannot write. A
-failure while starting a plugin process or handing it the services stops the
-plugins after it, because the plugin may still hold `mig:usr`; HEN is
-running already, so startup goes on. `/kaihen/plugin-status.txt` has one line for each plugin:
+plugin whose folder name is too long, whose `.nso` is incomplete, whose
+package it cannot write, or whose process the system refuses to create (for
+example, when Loader rejects the NSO); the plugins after it still start. A
+failure after the plugin's process exists, while starting it or handing it
+the services, stops the plugins after it, because the plugin may still hold
+`mig:usr`; HEN is running already, so startup goes on. `/kaihen/plugin-status.txt` has one line for each plugin:
 running, not listed, or not started, with the stage and result of a failure.
 
 A plugin that reads or writes the running game, as a cheat engine does,
@@ -81,8 +83,9 @@ starts the plugin. `toolbox.json` is optional:
 
 Missing keys, and keys with the wrong type, keep the defaults shown above. A
 file that is not a single JSON object, or is larger than 1 KiB, uses all
-defaults. Plugins with `"auto_start": false` and folders without a matching
-`.nso` are listed as not started in `plugin-status.txt`.
+defaults. Plugins with `"auto_start": false`, folders without a matching
+`.nso`, and `.nso` files that are truncated or not NSOs are listed as not
+started in `plugin-status.txt`; the other plugins still start.
 
 A `<name>.nso` placed directly in `/kaihen/plugins` is moved to
 `/kaihen/plugins/<name>/` at boot, on a HEN reload, and when homebrew starts

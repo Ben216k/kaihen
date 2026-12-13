@@ -97,7 +97,14 @@ void reset() {
     add("/kaihen/plugins", true);
 }
 
-void file(const std::string& path, const std::string& data = "NSO0") {
+/// A complete NSO: its header, with empty segments.
+std::string nso() {
+    std::string header(ounce::NsoHeaderSize, '\0');
+    header.replace(0, 4, "NSO0");
+    return header;
+}
+
+void file(const std::string& path, const std::string& data = nso()) {
     assert(R_SUCCEEDED(add(path, false, data)));
 }
 
@@ -269,20 +276,20 @@ void move() {
 
 void testMigration() {
     reset();
-    file("/kaihen/plugins/sys-tune.nso", "new tune");
+    file("/kaihen/plugins/sys-tune.nso", nso() + "new tune");
     file("/kaihen/plugins/ovll.nso");
     folder("/kaihen/plugins/sys-clk");
-    file("/kaihen/plugins/sys-clk/sys-clk.nso", "old clk");
-    file("/kaihen/plugins/sys-clk.nso", "new clk");
+    file("/kaihen/plugins/sys-clk/sys-clk.nso", nso() + "old clk");
+    file("/kaihen/plugins/sys-clk.nso", nso() + "new clk");
     file("/kaihen/plugins/readme.txt", "text");
     move();
     assert(failures.empty());
     // Into a new folder, and over the copy in an existing folder.
     assert(exists("/kaihen/plugins/sys-tune", true));
-    assert(data("/kaihen/plugins/sys-tune/sys-tune.nso") == "new tune");
+    assert(data("/kaihen/plugins/sys-tune/sys-tune.nso") == nso() + "new tune");
     assert(!exists("/kaihen/plugins/sys-tune.nso"));
     assert(exists("/kaihen/plugins/ovll/ovll.nso"));
-    assert(data("/kaihen/plugins/sys-clk/sys-clk.nso") == "new clk");
+    assert(data("/kaihen/plugins/sys-clk/sys-clk.nso") == nso() + "new clk");
     assert(!exists("/kaihen/plugins/sys-clk.nso"));
     // Other files are left alone.
     assert(exists("/kaihen/plugins/readme.txt"));
@@ -399,6 +406,19 @@ void testListing() {
     file("/kaihen/plugins/named-differently/toolbox.json", "{}");
     folder("/kaihen/plugins/dir-nso");
     folder("/kaihen/plugins/dir-nso/dir-nso.nso");
+    // Files that are not complete NSOs: a half-copied file, another format,
+    // and a header whose segments run past the end of the file.
+    folder("/kaihen/plugins/short");
+    file("/kaihen/plugins/short/short.nso", "NSO0");
+    folder("/kaihen/plugins/zip");
+    file("/kaihen/plugins/zip/zip.nso", "PK\x03\x04" + std::string(0x200, 'z'));
+    folder("/kaihen/plugins/cut");
+    std::string cut = nso();
+    const u32 offset = 0x100, size = 0x1000;
+    cut.replace(0x10, 4, reinterpret_cast<const char*>(&offset), 4);
+    cut.replace(0x60, 4, reinterpret_cast<const char*>(&size), 4);
+    file("/kaihen/plugins/cut/cut.nso", cut + std::string(0x800, 'c'));
+    file("/kaihen/plugins/cut/toolbox.json", "{\"load_priority\": 0}");
     folder("/kaihen/plugins/" + std::string(70, 'L'));
     folder("/kaihen/plugins/.offload");
     file("/kaihen/plugins/.offload/hidden.nso");
@@ -420,7 +440,7 @@ void testListing() {
     }
     assert(listed.folders[0].load_priority == 1 && listed.folders[5].load_priority == 60);
     // Then the skipped folders, by priority and name.
-    assert(listed.folders.size() == index + 5);
+    assert(listed.folders.size() == index + 8);
     assert(!strcmp(listed.folders[index].name, "off") &&
            listed.folders[index].state == ounce::PluginFolderState_AutoStartOff);
     std::map<std::string, ounce::PluginFolderState> rest;
@@ -430,6 +450,11 @@ void testListing() {
     assert(rest["empty"] == ounce::PluginFolderState_NoExecutable);
     assert(rest["named-differently"] == ounce::PluginFolderState_NoExecutable);
     assert(rest[std::string(63, 'L')] == ounce::PluginFolderState_NameTooLong);
+    assert(rest["short"] == ounce::PluginFolderState_BadExecutable);
+    assert(rest["zip"] == ounce::PluginFolderState_BadExecutable);
+    assert(rest["cut"] == ounce::PluginFolderState_BadExecutable);
+    // A bad file is not read past its header, and its toolbox.json is ignored.
+    assert(!anyTouched("cut/toolbox.json"));
 
     // Only the files the loader asks for by name are opened.
     assert(!anyTouched(".offload") && !anyTouched("__MACOSX") && !anyTouched("._"));
