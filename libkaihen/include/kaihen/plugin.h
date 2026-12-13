@@ -4,8 +4,10 @@
  * Startup for an kaiHEN plugin: a native program (NSO) that the bootstrap
  * starts as its own process before HEN.
  *
- * At startup, the bootstrap reads every /kaihen/plugins/<name>.nso on the
- * SD card, packages it with the migration program's policy, and starts it.
+ * At startup, the bootstrap reads every /kaihen/plugins/<name>/<name>.nso on
+ * the SD card, packages it with the migration program's policy, and starts
+ * it. An optional toolbox.json in the folder sets auto_start and
+ * load_priority (../PLUGINS.md).
  * Then it hands the plugin an initialized SM session and the FS root through
  * a temporary mig:usr service. pluginRuntimeInitialize() receives those
  * handles and installs them as libounce service overrides, so that
@@ -18,7 +20,7 @@
  * pluginRuntimeInitialize() returns. Signal the event (svcSignalEvent) once
  * the plugin's own setup is done. A plugin that is not ready in time keeps
  * running, but HEN does not list its service. The bootstrap skips a plugin
- * whose file name is too long or whose package it cannot write. It stops
+ * whose folder name is too long or whose package it cannot write. It stops
  * startup, without HEN, when starting a plugin process or handing it the
  * services fails. /kaihen/plugin-status.txt says what happened to each
  * plugin.

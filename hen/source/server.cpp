@@ -20,6 +20,7 @@
 #include <switch/arm/counter.h>
 #include "server.hpp"
 #include "plugin_image.hpp"
+#include "../../common/plugin_folder.hpp"
 #include "../../common/sd_writer.hpp"
 
 namespace {
@@ -53,9 +54,10 @@ constexpr u32 ReloadPluginAttempts = 30;
 /// What the last reload did, for the user.
 constexpr char ReloadFilePath[] = "/kaihen/hen-reload.txt";
 
+/// Hidden names are rejected: they are never plugin folders.
 bool validPluginName(const HenPluginName& name) {
     return name.name[0] && std::memchr(name.name, '\0', sizeof(name.name)) &&
-        !std::strpbrk(name.name, "/\\:");
+        !std::strpbrk(name.name, "/\\:") && !ounce::isHiddenPluginEntry(name.name);
 }
 
 bool isRequest(u32 type) {
@@ -1509,45 +1511,29 @@ void HenServer::findReloadPlugins() {
     }
 }
 
-/// Lists /kaihen/plugins as the bootstrap does. A missing folder is empty.
+/// Lists the plugins to start, the same way the bootstrap does: loose .nso
+/// files are moved into their folders, and folders with "auto_start": false
+/// are skipped. A missing plugins folder is not an error.
 Result HenServer::listReloadPlugins() {
     reload_plugin_count_ = 0;
-    Service root = {};
-    serviceCreate(&root, fs_root_);
-    root.own_handle = false;
     FsFileSystem sd = {};
-    constexpr u32 OpenSdCardFileSystem = 18;
-    Result rc = serviceDispatch(&root, OpenSdCardFileSystem,
-        .out_num_objects = 1,
-        .out_objects = &sd.s);
+    Result rc = ounce::openPluginSdCard(fs_root_, &sd);
     if (R_FAILED(rc)) {
         return rc;
     }
-    FsDir directory = {};
-    rc = fsFsOpenDirectory(&sd, "/kaihen/plugins", FsDirOpenMode_ReadFiles, &directory);
-    if (R_SUCCEEDED(rc)) {
-        static FsDirectoryEntry entry;
-        while (reload_plugin_count_ < MaxPluginProcesses) {
-            s64 count = 0;
-            rc = fsDirRead(&directory, &count, 1, &entry);
-            if (R_FAILED(rc) || count != 1) {
-                break;
-            }
-            const size_t length = std::strlen(entry.name);
-            if (length <= 4 || length - 4 >= HEN_PLUGIN_NAME_SIZE ||
-                std::strcmp(entry.name + length - 4, ".nso")) {
-                continue;
-            }
-            HenPluginName name = {};
-            std::memcpy(name.name, entry.name, length - 4);
-            // Part of HEN now; the bootstrap skips an old copy too.
-            if (!ounce::samePluginName(name.name, "layeredfs")) {
-                reload_plugins_[reload_plugin_count_++] = name;
-            }
-        }
-        fsDirClose(&directory);
-    }
+    // Static: too large for the stack, and only the main thread calls this.
+    static ounce::PluginFolder folders[MaxPluginProcesses];
+    u32 count = 0;
+    ounce::movePluginsIntoFolders(&sd, nullptr, nullptr);
+    rc = ounce::listPluginFolders(&sd, folders, MaxPluginProcesses, &count);
     fsFsClose(&sd);
+    // Plugins to start are sorted first.
+    for (u32 index = 0; index < count && folders[index].state == ounce::PluginFolderState_Start;
+         index++) {
+        HenPluginName& name = reload_plugins_[reload_plugin_count_++];
+        name = {};
+        std::memcpy(name.name, folders[index].name, sizeof(name.name));
+    }
     return rc == PathNotFound ? 0 : rc;
 }
 
