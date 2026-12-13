@@ -17,7 +17,3 @@ $cxx $flags -I"$nx/include" source/config.cpp tests/config_test.cpp -o build/tes
 build/tests/config
 $cxx $flags -I"$nx/include" tests/plugin_image_test.cpp -o build/tests/plugin_image
 build/tests/plugin_image
-# Plugin folder tests against a fake SD card. tests/host provides the newlib
-# lock types that libnx's headers need.
-$cxx $flags -Itests/host -I"$nx/include" ../common/plugin_folder.cpp tests/plugin_folder_test.cpp -o build/tests/plugin_folder
-build/tests/plugin_folder

@@ -55,12 +55,12 @@ Each plugin lives in its own folder, named after its `.nso`:
 
 ```
 /kaihen/plugins/
-├── sys-clk/
-│   ├── sys-clk.nso
-│   ├── sys-clk.nsp
+├── my-plugin/
+│   ├── my-plugin.nso
+│   ├── my-plugin.nsp
 │   └── toolbox.json
-└── ovll/
-    └── ovll.nso
+└── other-plugin/
+    └── other-plugin.nso
 ```
 
 kaiHEN writes the package, `<name>.nsp`, next to the `.nso` each time it
