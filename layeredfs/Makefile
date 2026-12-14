@@ -6,7 +6,7 @@ LIBOUNCE_NX ?= ../../../../api_reimplement/libounce-nx/nx
 include $(LIBOUNCE_NX)/switch2_cpu.mk
 # The built-in resident's code pages. HEN's heap layout (BuiltinCodeSize in
 # ../hen/source/layeredfs_heap_layout.hpp) must reserve the same size.
-BUILTIN_CODE_SIZE := 0x8000
+BUILTIN_CODE_SIZE := 0x9000
 A64_RESIDENT_FLAGS := $(SWITCH2_CPU) -mtp=soft -std=gnu++20 -O2 \
     -Wall -Wextra -Werror -MMD -MP -ffreestanding -fno-builtin \
     -fno-exceptions -fno-rtti -fPIE -mbranch-protection=bti \
@@ -39,7 +39,8 @@ all: build/codefs-view-test build/codefs-scan-test \
      build/resident-adapter-test build/resident-adapter-versioned-test \
      build/resident-package-test build/tail-image-test \
      build/storage-identity-test \
-     build/storage-bindings-test
+     build/storage-bindings-test \
+     build/palette-patch-test
 
 build:
 	mkdir -p $@
@@ -256,6 +257,9 @@ build/romfs-path-test: romfs_path_test.c romfs_path.c romfs_path.h | build
 
 build/overlay-map-test: overlay_map.cpp overlay_map_test.cpp overlay_map.hpp | build
 	$(CXX) $(CXXFLAGS) overlay_map.cpp overlay_map_test.cpp -o $@
+
+build/palette-patch-test: palette_patch_test.cpp palette_patch.hpp | build
+	$(CXX) $(CXXFLAGS) palette_patch_test.cpp -o $@
 
 build/resident-adapter-test: overlay_map.cpp resident_adapter.cpp \
                              storage_bindings.cpp resident_adapter_test.cpp \

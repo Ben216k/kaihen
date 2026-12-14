@@ -81,6 +81,7 @@ struct MountedView {
 };
 
 struct StorageBindingTable;
+struct PaletteTable;
 struct RomfsMountBindingTable;
 struct ResidentContext {
     OriginalReadFunction original_read;
@@ -121,6 +122,9 @@ struct ResidentRoot {
     const ResidentContext* fallback;
     // Serializes mailbox completion across FS workers.
     std::uint64_t processing;
+    // The UI palette patches (palette_patch.hpp), or null. HEN sets it once
+    // when it installs the resident; the table itself never moves.
+    PaletteTable* palettes;
 };
 
 // Diagnostic forwarding does not publish a new context, so it can reserve

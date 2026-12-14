@@ -466,6 +466,8 @@ Result LayeredFsInstallation::stageMapped(Handle storage,
     root.wrapper_vtable = text_base + fs.profile.storage_wrapper_vtable;
     root.program_backing_vtable =
         text_base + fs.profile.program_backing_vtable;
+    root.palettes = reinterpret_cast<LayeredFs::PaletteTable*>(
+        static_cast<uintptr_t>(plan_.heap_source + PaletteOffset));
     __builtin_memcpy(data + VersionRootOffset, &root, sizeof(root));
 
     LayeredFsHeapChannel writer(storage, pointer_offset, data_offset);
@@ -481,10 +483,10 @@ Result LayeredFsInstallation::stageMapped(Handle storage,
     if (R_SUCCEEDED(result))
         result = writer.write(plan_.probe_control, &pinned, sizeof(pinned));
     static const u8 zero[0x1000] = {};
+    // The binding tables and the palette table start empty.
     for (u64 offset = StorageBindingsOffset;
          R_SUCCEEDED(result) &&
-         offset < RomfsBindingsOffset +
-                  sizeof(LayeredFs::RomfsMountBindingTable);
+         offset < PaletteOffset + sizeof(LayeredFs::PaletteTable);
          offset += sizeof(zero)) {
         result = writer.write(plan_.heap_source + offset,
                               zero, sizeof(zero));

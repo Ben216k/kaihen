@@ -536,6 +536,14 @@ void HenServer::serveHomebrewCommand(const ReceivedRequest& request, u32 index,
         reply.result = 0;
         reply.setData(layeredFsStatus());
         break;
+    case HenHomebrewCommand_ReloadPalette:
+        reply.result = reloader_.busy() ? KAIHEN_RESULT_PLUGIN_BUSY : 0;
+        if (R_SUCCEEDED(reply.result)) reply.setData(layeredfs_.reloadPalette());
+        break;
+    case HenHomebrewCommand_GetPaletteStatus:
+        reply.result = reloader_.busy() ? KAIHEN_RESULT_PLUGIN_BUSY : 0;
+        if (R_SUCCEEDED(reply.result)) reply.setData(layeredfs_.paletteStatus());
+        break;
     case HenHomebrewCommand_GetSettingsSession:
         reply.result = cmifCloneCurrentObject(setsysGetServiceSession()->session,
                                               &reply.copy_handle);

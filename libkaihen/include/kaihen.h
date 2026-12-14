@@ -213,6 +213,16 @@ NX_INLINE Result henGetLayeredFsStatus(Service* s, HenLayeredFsStatus* out) {
     return serviceDispatchOut(s, HenHomebrewCommand_GetLayeredFsStatus, *out);
 }
 
+/// kaihen-fork only: reads /kaihen/palette.bin again (see protocol.h).
+NX_INLINE Result henReloadPalette(Service* s, HenPaletteStatus* out) {
+    return serviceDispatchOut(s, HenHomebrewCommand_ReloadPalette, *out);
+}
+
+/// kaihen-fork only.
+NX_INLINE Result henGetPaletteStatus(Service* s, HenPaletteStatus* out) {
+    return serviceDispatchOut(s, HenHomebrewCommand_GetPaletteStatus, *out);
+}
+
 NX_INLINE Result henGetApplicationLaunchStatus(Service* s,
                                                 HenApplicationLaunchStatus* out) {
     return serviceDispatchOut(s, HenHomebrewCommand_GetApplicationLaunchStatus, *out);

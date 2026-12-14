@@ -259,7 +259,28 @@ typedef enum {
     /// the reload as CancelReload does. Plugins cannot use it. A HEN without it
     /// answers KAIHEN_RESULT_UNKNOWN_COMMAND.
     HenHomebrewCommand_ReloadHenFromApplication = 107,
+    /// kaihen-fork only. Reads /kaihen/palette.bin again and makes it the
+    /// UI palette patches that LayeredFS applies, and returns
+    /// HenPaletteStatus. A missing file clears them. A program shows them the
+    /// next time it reads its palette: the HOME Menu on a theme change.
+    HenHomebrewCommand_ReloadPalette = 900,
+    /// kaihen-fork only. Returns HenPaletteStatus.
+    HenHomebrewCommand_GetPaletteStatus = 901,
 } HenHomebrewCommand;
+
+/// The UI palette patches (kaihen-fork). /kaihen/palette.bin is
+/// KAIHEN_PALETTE_MAGIC, KAIHEN_PALETTE_VERSION and then the table's half
+/// that HEN copies to FS (../layeredfs/palette_patch.hpp).
+#define KAIHEN_PALETTE_MAGIC 0x4c41504bu /* "KPAL" */
+#define KAIHEN_PALETTE_VERSION 1u
+
+typedef struct {
+    Result result;       ///< Of the last load: 0, or why it was refused.
+    u32 sets;            ///< Palettes patched by the active set.
+    u32 colors;          ///< Colors in it.
+    u32 reserved;
+    u64 patched_reads;   ///< Palette reads patched since LayeredFS started.
+} HenPaletteStatus;
 
 typedef enum {
     /// Starts /kaihen/plugins/<name>/<name>.nso, even if its folder has

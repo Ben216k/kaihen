@@ -487,7 +487,7 @@ void LayeredFsController::checkHealth() {
 
 /// Writes one line that says whether mods are on, and if not, why.
 void LayeredFsController::writeStatusFile() const {
-    char text[256];
+    char text[384];
     const HenLayeredFsStatus& status = status_;
     int length = 0;
     switch (status.phase) {
@@ -549,6 +549,23 @@ void LayeredFsController::writeStatusFile() const {
             "(result 0x%x).\n", static_cast<unsigned>(status.phase),
             static_cast<unsigned>(status.result));
         break;
+    }
+    if (length > 0 && status.phase == HenLayeredFsPhase_Ready &&
+        static_cast<size_t>(length) < sizeof(text)) {
+        // kaihen-fork: the UI palette patches.
+        int more = 0;
+        if (R_SUCCEEDED(palette_.result) && palette_.sets) {
+            more = std::snprintf(text + length, sizeof(text) - length,
+                "Palette: %u colors in %u palettes from sdmc:/kaihen/palette.bin\n",
+                static_cast<unsigned>(palette_.colors),
+                static_cast<unsigned>(palette_.sets));
+        } else if (R_FAILED(palette_.result) &&
+                   palette_.result != MAKERESULT(2, 1)) {
+            more = std::snprintf(text + length, sizeof(text) - length,
+                "Palette: sdmc:/kaihen/palette.bin was not used (result 0x%x)\n",
+                static_cast<unsigned>(palette_.result));
+        }
+        if (more > 0) length += more;
     }
     if (length <= 0) return;
     const size_t size = static_cast<size_t>(length) < sizeof(text) ?
@@ -635,6 +652,8 @@ void LayeredFsController::stepInstallation() {
                 status_.codefs_binding_table =
                     plan->codefs_binding_table;
                 status_.phase = HenLayeredFsPhase_Ready;
+                // A palette that fails to load leaves LayeredFS on.
+                palette_.result = loadPalette();
                 writeStatusFile();
             }
         }

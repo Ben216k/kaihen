@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: ISC
 // Copyright 2026 OunceHEN contributors
 #include "resident_adapter.hpp"
+#include "palette_patch.hpp"
 #include "resident_package.hpp"
 #include "resident_memory_layout.h"
 #include "storage_identity.hpp"
@@ -459,12 +460,46 @@ static std::uint32_t runProbe(const LayeredFs::ResidentContext& context) {
 }
 #endif
 
+namespace {
+std::uint32_t readDispatch(LayeredFs::ResidentRoot* root, void* storage,
+                           std::int64_t offset,
+                           const LayeredFs::Buffer* buffer,
+                           std::int64_t size);
+}
+
+// Every RomFS read, then the palette patches on what it returned. They apply
+// to storages without a view too: the HOME Menu's RomFS was opened before
+// kaiHEN, and its palettes are read again on each theme change.
 extern "C" std::uint32_t layeredfsReadDispatch(
     void* storage, std::int64_t offset, const LayeredFs::Buffer* buffer,
     std::int64_t size) {
 #if defined(LAYEREDFS_VERSIONED)
+    // The entry stays counted until the patches are done: a HEN reload
+    // unmaps the resident once no entry is counted.
     ResidentEntry entry;
-    const auto* root = entry.root;
+    LayeredFs::ResidentRoot* root = entry.root;
+#else
+    LayeredFs::ResidentRoot* root = nullptr;
+#endif
+    const std::uint32_t result =
+        readDispatch(root, storage, offset, buffer, size);
+#if defined(LAYEREDFS_VERSIONED) && defined(LAYEREDFS_BUILTIN)
+    if (!result && root && buffer && buffer->data && size > 0 &&
+        static_cast<std::uint64_t>(size) <= buffer->capacity) {
+        LayeredFs::applyPalettePatches(
+            __atomic_load_n(&root->palettes, __ATOMIC_ACQUIRE),
+            static_cast<std::uint8_t*>(buffer->data),
+            static_cast<std::uint64_t>(size));
+    }
+#endif
+    return result;
+}
+
+namespace {
+std::uint32_t readDispatch(
+    LayeredFs::ResidentRoot* root, void* storage, std::int64_t offset,
+    const LayeredFs::Buffer* buffer, std::int64_t size) {
+#if defined(LAYEREDFS_VERSIONED)
     LayeredFs::currentResidentContext();
     if (root &&
         ((__atomic_load_n(&root->binding_state, __ATOMIC_ACQUIRE) &
@@ -478,6 +513,7 @@ extern "C" std::uint32_t layeredfsReadDispatch(
     const LayeredFs::ResidentContext* context = root
         ? __atomic_load_n(&root->active, __ATOMIC_ACQUIRE) : nullptr;
 #else
+    (void)root;
     const LayeredFs::ResidentContext* context =
         LayeredFs::currentResidentContext();
 #endif
@@ -532,6 +568,8 @@ extern "C" std::uint32_t layeredfsReadDispatch(
     return context->original_read(storage, offset, buffer, size);
 #endif
 }
+
+} // namespace
 
 extern "C" std::uint32_t layeredfsSizeDispatch(void* storage,
                                                    std::uint64_t* out_size) {

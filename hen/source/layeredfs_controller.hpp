@@ -87,6 +87,12 @@ class LayeredFsController {
     /// The reply of GetApplicationLaunchStatus.
     HenApplicationLaunchStatus launchStatus() const;
 
+    /// kaihen-fork: reads /kaihen/palette.bin into the UI palette patches,
+    /// and rewrites the status file. Needs LayeredFS Ready.
+    HenPaletteStatus reloadPalette();
+    /// The last load's outcome, with the live count of patched reads.
+    HenPaletteStatus paletteStatus();
+
     /// Deletes the installation and closes its RO session. HEN calls it
     /// before it closes the FS root and SM session that they came from.
     void closeInstallation();
@@ -110,6 +116,7 @@ class LayeredFsController {
     void disable(HenLayeredFsDisabledReason reason, Result result);
     void checkHealth();
     void writeStatusFile() const;
+    Result loadPalette();
 
     GameArm& game_;
     SmProxy& sm_proxy_;
@@ -135,4 +142,6 @@ class LayeredFsController {
     bool last_has_image_ = false;
     u32 last_image_parts_ = 0;
     bool last_image_replaces_ = false;
+    /// The palette file's last load. PathNotFound until LayeredFS is Ready.
+    HenPaletteStatus palette_ = {MAKERESULT(2, 1), 0, 0, 0, 0};
 };
