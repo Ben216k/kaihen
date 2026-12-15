@@ -286,6 +286,34 @@ void testAttachModule(const CodeFsFileMethods& file_methods,
     assert(module && module->source == CodeFsSource::Module);
 }
 
+/// creport, a system program: its exefs folder is named after its whole
+/// program ID, and its view does not get the attach module.
+void testSystemProgram(const CodeFsFileMethods& file_methods,
+                       const CodeFsDirectoryMethods& directory_methods) {
+    static CodeFsMountWorkspace workspace;
+    const uint64_t creport = 0x0400000000000036ull;
+    const CodeFsFileSpec rtld[] = {{"rtld", 0x3000}};
+    loose_folder_exists = true;
+    patch_folder_exists = false;
+    loose_files = rtld;
+    loose_file_count = 1;
+    package.clear();
+    policy[0xc] = 1;
+    std::memcpy(policy + 0x90, &creport, sizeof(creport));
+
+    const auto result = prepareCodeFsMount(&native_fs, &sd_fs, creport,
+                                           file_methods, directory_methods,
+                                           &workspace, true);
+    assert(result.status == CodeFsMountStatus::Ready);
+    assert(std::strcmp(observed_loose_path,
+                       "/kaihen/contents/0400000000000036/exefs") == 0);
+    assert(workspace.view_count == 4 && !workspace.module_path[0]);
+    const auto* entry = findCodeFsViewEntry(workspace.view, workspace.view_count,
+                                            "/rtld");
+    assert(entry && entry->source == CodeFsSource::Loose && entry->size == 0x3000);
+    assert(!findCodeFsViewEntry(workspace.view, workspace.view_count, "/subsdk0"));
+}
+
 } // namespace
 
 int main() {
@@ -445,15 +473,6 @@ int main() {
 
     patch_folder_exists = false;
     loose_folder_exists = true;
-    // A system program's policy keeps the native CodeFS.
-    const uint64_t system_id = 0x010000000000100dull;
-    std::memcpy(policy + 0x90, &system_id, sizeof(system_id));
-    result = prepareCodeFsMount(&native_fs, &sd_fs, program_id, file_methods,
-                                directory_methods, &workspace);
-    assert(result.status == CodeFsMountStatus::NativeOnly);
-    assert(result.identity_status == CodeFsIdentityStatus::UnsupportedProgram);
-    assert(workspace.view_count == 0);
-
     const uint64_t other_native_id = 0x0400000000017001ull;
     std::memcpy(policy + 0x90, &other_native_id, sizeof(other_native_id));
     result = prepareCodeFsMount(&native_fs, &sd_fs, program_id, file_methods,
@@ -514,4 +533,5 @@ int main() {
            CodeFsIdentityStatus::RequestedProgramMismatch);
 
     testAttachModule(file_methods, directory_methods, program_id);
+    testSystemProgram(file_methods, directory_methods);
 }
