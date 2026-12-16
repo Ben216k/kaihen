@@ -2,6 +2,27 @@
 
 kaiHEN (改変) is a homebrew environment and minimal "custom firmware" for Switch 2.
 
+This is the [SeanHeuc/kaihen](https://github.com/SeanHeuc/kaihen) fork used by
+[Civ-Autoloader](https://github.com/SeanHeuc/civ-autoloader). It is based on
+official 20261201 and the later upstream PR #49 (HEN protocol 14), and carries
+only these changes:
+
+- **Switch 1 / Switch 2 Edition R launch fixes:** a Switch 2 Edition that runs
+  its Switch 1 program mounts its `01` code with content attributes 1, and
+  Loader may reuse the first CodeFS object address on the second mount. Both
+  are fixed in `hen/source/game_arm.cpp`; see
+  [ouncebrew/kaihen#47](https://github.com/ouncebrew/kaihen/pull/47).
+- **Switch 1 policy capture:** the first stock R launch of a Switch 1 game
+  mounts its code with content attributes 0. HEN now tries 1 and 0 when it
+  captures the signed policy, so later R launches can use the rtld path.
+- **SD log:** `[log] sd = 1` in `sdmc:/kaihen/config/kaihen.ini` appends HEN's
+  log to `sdmc:/kaihen/hen-log.txt`. Off by default. See
+  [`hen/README.md`](hen/README.md#configuration).
+
+The whole-ROMFS work (nx2-layered, `romfs.whole`, `romfs.layer.bin`,
+`exefs/main.npdm.srs.<hex>`) is kept on the `whole-ROMFS` branch, not on
+`main`.
+
 ## Warning
 
 kaiHEN is still a work in progress, and might have bugs.
@@ -64,6 +85,16 @@ This builds RO (`ro/build/main`), HEN (`hen/build/main`), the bootstrap
 (`bootstrap/build/bootstrap.bin`) and libkaihen (`libkaihen/build/`).
 `make LIBOUNCE=DIR` can build against another libounce.
 
+```sh
+make sdout [BASE_ZIP=path/to/kaiHEN.zip]
+```
+
+writes `sdout/`, everything a console needs laid out as the SD card's root:
+kaiHEN's own binaries and nx-hbloader built here, and nx-hbmenu, OunceShell, the
+shared libraries (`kaihen/lib/`), `kaihen/system.json` and the licenses
+(`kaihen/licenses/`) from a kaiHEN release zip, downloaded once from `BASE_URL`
+(release `BASE_VERSION`) unless `BASE_ZIP` names a local one.
+
 With Docker (or Podman), in the devkit's image.
 
 ```sh
@@ -85,9 +116,10 @@ nx-hbmenu (`sdcard/hbmenu.nro`), RO, kaiHEN and nx-hbloader
 (`sdcard/switch/ounceshell/ounceshell.nro`, a file manager with an FTP server), and the
 shared libraries of dynamically linked programs from the devkit's packages
 (`sdcard/kaihen/lib/`), all built at the commits that the Dockerfile names.
-The acquisition tool also reads RO from there during startup. It reads
-`bootstrap.bin` itself, and that file does not go on the SD card. `licenses/` has the licenses of
-everything in the zip.
+The acquisition tool also reads RO from there during startup, and
+`sdcard/kaihen/bootstrap.bin` is the native bootstrap: Civ-Autoloader reads
+it from the card, and the acquisition tool reads it from this folder.
+`licenses/` has the licenses of everything in the zip.
 
 The host tests, `sh hen/test.sh` and `sh ro/test.sh`,
 build with the host compiler and read libounce's headers from
