@@ -8,6 +8,8 @@
 #     kaihen/bin/hen/main        kaiHEN
 #     kaihen/bin/game/main       nx-hbloader
 #     kaihen/bin/attach/subsdk   the attach module that LayeredFS adds to games
+#     kaihen/bootstrap.bin       the native bootstrap, which Civ-Autoloader
+#                                reads from the card
 #     kaihen/lib/                the shared libraries of dynamically linked
 #                                programs
 #     kaihen/system.json         those libraries, by devkit package, with
@@ -15,7 +17,6 @@
 #     switch/ounceshell/ounceshell.nro
 #                                OunceShell, the VitaShell port, in the folder
 #                                that holds its settings
-#   bootstrap.bin                the host reads it during acquisition
 #   licenses/                    the licenses of everything above
 #
 # The Dockerfile runs this with RELEASE=1 and sets the sources and commits:
@@ -106,18 +107,19 @@ $(OUNCESHELL)/build/switch2/ounceshell.nro:
 	$(call checkout,$(OUNCESHELL),$(OUNCESHELL_URL),$(OUNCESHELL_COMMIT))
 	$(MAKE) -C $(OUNCESHELL) -f switch2/Makefile
 
-# The zip has three parts:
-#   sdcard/        goes to the SD card as it is: the host copies it whole.
-#                  The host also reads kaihen/bin/ro/main during acquisition.
-#   bootstrap.bin  the host reads it itself during acquisition.
-#   licenses/      the licenses of everything in the zip.
-$(RELEASE_ZIP): kaihen $(HBLOADER)/build/clean/main \
+# The zip has two parts:
+#   sdcard/    goes to the SD card as it is: the host copies it whole. The host
+#              also reads kaihen/bin/ro/main during acquisition, and
+#              Civ-Autoloader reads kaihen/bootstrap.bin from the card.
+#   licenses/  the licenses of everything in the zip.
+# stage: the zip's contents in $(STAGE) (make sdout copies them onto the card's layout).
+stage: kaihen $(HBLOADER)/build/clean/main \
         $(HBMENU)/build/nro/nro/hbmenu.nro $(OUNCESHELL)/build/switch2/ounceshell.nro
 	rm -rf $(STAGE)
 	mkdir -p $(STAGE)/sdcard/kaihen/bin/ro $(STAGE)/sdcard/kaihen/bin/hen \
 		$(STAGE)/sdcard/kaihen/bin/game $(STAGE)/sdcard/kaihen/bin/attach \
 		$(STAGE)/sdcard/kaihen/lib $(STAGE)/sdcard/switch/ounceshell
-	cp bootstrap/build/bootstrap.bin $(STAGE)/bootstrap.bin
+	cp bootstrap/build/bootstrap.bin $(STAGE)/sdcard/kaihen/bootstrap.bin
 	cp ro/build/main $(STAGE)/sdcard/kaihen/bin/ro/main
 	cp $(HBMENU)/build/nro/nro/hbmenu.nro $(STAGE)/sdcard/hbmenu.nro
 	cp hen/build/main $(STAGE)/sdcard/kaihen/bin/hen/main
@@ -127,8 +129,10 @@ $(RELEASE_ZIP): kaihen $(HBLOADER)/build/clean/main \
 	sh release/system-manifest.sh "$(VERSION)" $(STAGE)/sdcard $(SYSTEM_COMPONENTS)
 	cp $(OUNCESHELL)/build/switch2/ounceshell.nro $(STAGE)/sdcard/switch/ounceshell/
 	$(copy_licenses)
+
+$(RELEASE_ZIP): stage
 	mkdir -p $(dir $(abspath $@))
 	rm -f $@
 	cd $(STAGE) && zip -q -r -X $(abspath $@) .
 
-.PHONY: all kaihen
+.PHONY: all kaihen stage
