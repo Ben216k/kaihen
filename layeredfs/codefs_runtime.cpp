@@ -176,7 +176,8 @@ extern "C" void layeredfsObserveCodeFsMount(
                              requested_program_id, fileMethods(),
                              directoryMethods(), &slot->workspace,
                              codeFsAttachesModule(layeredfsCodeFsBindings,
-                                                  requested_program_id));
+                                                  requested_program_id),
+                             layeredfsCodeFsBindings->modules.creport != 0);
     publishCodeFsBinding(slot,
         prepared.status == CodeFsMountStatus::Ready &&
         slot->workspace.program_id == requested_program_id);
