@@ -26,8 +26,7 @@
 //      debug events (the process, its threads, the exception), the crash's
 //      details and error code, the dying message, every thread's name, PC, LR
 //      and frame-pointer backtrace, the process's memory map, and the faulting
-//      thread's registers, stack, thread-local region and register-pointed
-//      memory
+//      thread's registers, stack, IPC buffer and register-pointed memory
 //   3. closes the debug handle; when the third argument starts with '1' and the
 //      process is a game, takes a screenshot
 //   4. sends what it recorded as crash-report.txt, with the screenshot, on a
