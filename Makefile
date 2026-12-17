@@ -26,8 +26,9 @@ $(COMPONENTS):
 # there), built natively with the installed devkit (no Docker):
 #   kaihen/bin/ro/main, kaihen/bin/hen/main, kaihen/bin/attach/subsdk
 #                          built here
-#   kaihen/bin/game/main   nx-hbloader, at the commit the Dockerfile pins (fetched
-#                          and built once, into build/release/nx-hbloader)
+#   kaihen/bin/game/main   nx-hbloader, at the commit the Dockerfile pins, with
+#                          release/patches/hbloader-*.patch applied (fetched and
+#                          built once, into build/release/nx-hbloader)
 #   kaihen/bootstrap.bin   the native bootstrap, which Civ-Autoloader reads
 # and, from the kaiHEN release zip BASE_ZIP (downloaded once from BASE_URL into
 # build/release/, or a local file: make sdout BASE_ZIP=path/to/kaiHEN.zip):
@@ -47,7 +48,8 @@ BASE_URL ?= https://github.com/SeanHeuc/kaihen/releases/download/$(BASE_VERSION)
 BASE_ZIP ?= build/release/kaiHEN-$(BASE_VERSION).zip
 BASE_DIR := build/release/base
 
-$(HBLOADER_MAIN): | libkaihen
+# hbloader is rebuilt when one of kaiHEN's patches to it changes (release/Makefile).
+$(HBLOADER_MAIN): $(wildcard release/patches/hbloader-*.patch) | libkaihen
 	$(MAKE) -f release/Makefile $(HBLOADER_MAIN) \
 		HBLOADER_URL=$(HBLOADER_URL) HBLOADER_COMMIT=$(HBLOADER_COMMIT)
 
@@ -69,7 +71,9 @@ sdout: all $(HBLOADER_MAIN) $(BASE_ZIP)
 		$(SDOUT)/kaihen/bin/game
 	cp ro/build/main $(SDOUT)/kaihen/bin/ro/main
 	cp hen/build/main $(SDOUT)/kaihen/bin/hen/main
-	cp attach/build/subsdk $(SDOUT)/kaihen/bin/attach/subsdk
+	cp attach/build/subsdk_fps $(SDOUT)/kaihen/bin/attach/subsdk
+	cp attach/build/subsdk $(SDOUT)/kaihen/bin/attach/subsdk_cpu
+	cp attach/build/subsdk_fps $(SDOUT)/kaihen/bin/attach/subsdk_fps
 	cp $(HBLOADER_MAIN) $(SDOUT)/kaihen/bin/game/main
 	cp bootstrap/build/bootstrap.bin $(SDOUT)/kaihen/bootstrap.bin
 	rm -rf $(BASE_DIR)
