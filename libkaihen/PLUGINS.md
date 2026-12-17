@@ -12,6 +12,20 @@ that needs files calls `fsInitialize()` before its first `fs*()` call and
 open or clone FS sessions.
 Call `pluginRuntimeExit()` before returning from `main`.
 
+Open no FS session until kaiHEN's startup is over. Startup gives HEN its FS
+root only after every plugin is ready, and a plugin that opened FS (and the SD
+card) before signalling ready and kept it open through that window could hang
+the boot at "Loading kaiHEN": HEN never got its FS root (seen with
+nx-ovlloader, holding three FS sessions; not on every boot). Signal ready
+first, then wait until RO serves HEN's homebrew session, which it does only
+once startup has handed HEN's control session over: open `ldr:ro`
+(`ldrRoInitialize()`) and try `kaihenOpenHomebrewSession` once a second
+until it succeeds (close that session and `ldr:ro` again if the plugin does
+not need them), watching the plugin's exit request meanwhile. Then call
+`fsInitialize()`. A plugin's services can be published before that; their
+requests wait until the plugin serves them. nx-ovlloader, sys-tune and
+sys-haze do this.
+
 `source/plugin_runtime.cpp` provides that startup code for plugin NSOs, and
 `source/plugin_server.cpp` the optional service below; both use the server-side
 CMIF helpers in `source/cmif_server.hpp`. Their public
@@ -36,9 +50,9 @@ uses RO's `ro:dmnt` service: `kaihenOpenProcessMemoryService`,
 `kaihenGetApplicationProcess` with the PID from
 `pmdmntGetApplicationProcessId`, and the query, read and write functions in
 `kaihen.h`. RO finds every Switch 2 game while kaiHEN's attach module is on:
-`[modules] attach = 1` in `sdmc:/kaihen/config/kaihen.ini`, which is off by
-default, so a plugin's instructions should say to turn it on
-(`../attach/README.md`). They reach the game's code and data, not its heap, which the
+`[modules] attach` in `sdmc:/kaihen/config/kaihen.ini`, which is on by
+default (`attach = 0` turns it off, for every game or for one;
+`../attach/README.md`). They reach the game's code and data, not its heap, which the
 kernel does not let RO map; a module that runs inside the game uses the heap
 directly. Close the game's process handle when the game exits: while a
 handle is open, the exited game's memory stays allocated.
