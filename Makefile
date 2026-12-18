@@ -43,8 +43,8 @@ SDOUT ?= sdout
 HBLOADER_URL ?= $(shell sed -n 's/^ARG HBLOADER_URL=//p' Dockerfile)
 HBLOADER_COMMIT ?= $(shell sed -n 's/^ARG HBLOADER_COMMIT=//p' Dockerfile)
 HBLOADER_MAIN := build/release/nx-hbloader/build/clean/main
-BASE_VERSION ?= 20261208.1
-BASE_URL ?= https://github.com/SeanHeuc/kaihen/releases/download/$(BASE_VERSION)/kaiHEN-$(BASE_VERSION).zip
+BASE_VERSION ?= 20261201.1
+BASE_URL ?= https://github.com/ouncebrew/kaihen/releases/download/$(BASE_VERSION)/kaiHEN-$(BASE_VERSION).zip
 BASE_ZIP ?= build/release/kaiHEN-$(BASE_VERSION).zip
 BASE_DIR := build/release/base
 

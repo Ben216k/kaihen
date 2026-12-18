@@ -2,27 +2,6 @@
 
 kaiHEN (改変) is a homebrew environment and minimal "custom firmware" for Switch 2.
 
-This is the [SeanHeuc/kaihen](https://github.com/SeanHeuc/kaihen) fork used by
-[Civ-Autoloader](https://github.com/SeanHeuc/civ-autoloader). It is based on
-official 20261201 and the later upstream PR #49 (HEN protocol 14), and carries
-only these changes:
-
-- **Switch 1 / Switch 2 Edition R launch fixes:** a Switch 2 Edition that runs
-  its Switch 1 program mounts its `01` code with content attributes 1, and
-  Loader may reuse the first CodeFS object address on the second mount. Both
-  are fixed in `hen/source/game_arm.cpp`; see
-  [ouncebrew/kaihen#47](https://github.com/ouncebrew/kaihen/pull/47).
-- **Switch 1 policy capture:** the first stock R launch of a Switch 1 game
-  mounts its code with content attributes 0. HEN now tries 1 and 0 when it
-  captures the signed policy, so later R launches can use the rtld path.
-- **SD log:** `[log] sd = 1` in `sdmc:/kaihen/config/kaihen.ini` appends HEN's
-  log to `sdmc:/kaihen/hen-log.txt`. Off by default. See
-  [`hen/README.md`](hen/README.md#configuration).
-
-The whole-ROMFS work (nx2-layered, `romfs.whole`, `romfs.layer.bin`,
-`exefs/main.npdm.srs.<hex>`) is kept on the `whole-ROMFS` branch, not on
-`main`.
-
 ## Warning
 
 kaiHEN is still a work in progress, and might have bugs.
@@ -37,8 +16,8 @@ There are also various fake kaiHEN downloads going around, so please be careful!
 - `ro/`: an `ldr:ro` service. It maps NROs into its clients' processes,
   publishes JIT code for them, and gives initialized clients a session with
   HEN.
-- `bootstrap/`: the startup program. It starts HEN and the plugins, hands
-  them the sessions they keep, and connects RO to HEN.
+- `bootstrap/`: the startup program. It starts HEN, hands it the sessions it
+  keeps, and connects RO to HEN. HEN starts the plugins once startup is over.
 - `hen/`: HEN service. It starts the homebrew loader when a
   native game is opened with R held, gives each program its own session on
   an SM proxy, and serves the homebrew interface. See `hen/README.md`.
@@ -116,10 +95,10 @@ nx-hbmenu (`sdcard/hbmenu.nro`), RO, kaiHEN and nx-hbloader
 (`sdcard/switch/ounceshell/ounceshell.nro`, a file manager with an FTP server), and the
 shared libraries of dynamically linked programs from the devkit's packages
 (`sdcard/kaihen/lib/`), all built at the commits that the Dockerfile names.
-The acquisition tool also reads RO from there during startup, and
-`sdcard/kaihen/bootstrap.bin` is the native bootstrap: Civ-Autoloader reads
-it from the card, and the acquisition tool reads it from this folder.
-`licenses/` has the licenses of everything in the zip.
+The acquisition tool also reads RO from there during startup. It reads
+`bootstrap.bin` itself; `sdcard/kaihen/bootstrap.bin` is the same file, for
+loaders that start kaiHEN from the card (Civ-Autoloader). `licenses/` has the
+licenses of everything in the zip.
 
 The host tests, `sh hen/test.sh` and `sh ro/test.sh`,
 build with the host compiler and read libounce's headers from

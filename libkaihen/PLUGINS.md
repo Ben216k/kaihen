@@ -1,7 +1,12 @@
 # Native plugins
 
-Each plugin in `/kaihen/plugins` starts as a separate process, after HEN.
-Bootstrap temporarily reaches the plugin through `mig:usr` and gives it an
+Each plugin in `/kaihen/plugins` starts as a separate process at boot, as
+soon as kaiHEN's startup is over: the bootstrap starts HEN and finishes
+startup, and HEN then starts the plugins at once
+(`HenControlCommand_TakeBootPlugins`), the same way it does after a HEN reload;
+no game launch is needed. If RO or game arming fails to start, the bootstrap
+starts them itself. Older kaiHEN builds started them from the bootstrap,
+during startup. HEN temporarily reaches the plugin through `mig:usr` and gives it an
 initialized SM session and FS root of its own: a session on HEN's SM proxy
 and a clone of HEN's FS root, so that a plugin cannot close FS's SM session
 or the FS root for everyone. `pluginRuntimeInitialize()` receives those handles,
@@ -12,19 +17,13 @@ that needs files calls `fsInitialize()` before its first `fs*()` call and
 open or clone FS sessions.
 Call `pluginRuntimeExit()` before returning from `main`.
 
-Open no FS session until kaiHEN's startup is over. Startup gives HEN its FS
-root only after every plugin is ready, and a plugin that opened FS (and the SD
-card) before signalling ready and kept it open through that window could hang
-the boot at "Loading kaiHEN": HEN never got its FS root (seen with
-nx-ovlloader, holding three FS sessions; not on every boot). Signal ready
-first, then wait until RO serves HEN's homebrew session, which it does only
-once startup has handed HEN's control session over: open `ldr:ro`
-(`ldrRoInitialize()`) and try `kaihenOpenHomebrewSession` once a second
-until it succeeds (close that session and `ldr:ro` again if the plugin does
-not need them), watching the plugin's exit request meanwhile. Then call
-`fsInitialize()`. A plugin's services can be published before that; their
-requests wait until the plugin serves them. nx-ovlloader, sys-tune and
-sys-haze do this.
+A plugin may open FS as soon as it starts: startup is over by then, so it
+needs no wait of its own. (Older kaiHEN builds started plugins during
+startup, while the bootstrap held Loader's request, and a plugin that opened
+FS and the SD card before signalling ready and kept them open through that
+window could hang the boot at "Loading kaiHEN": seen with nx-ovlloader, not on
+every boot. Starting the plugins from HEN after startup removes that window
+for every plugin.)
 
 `source/plugin_runtime.cpp` provides that startup code for plugin NSOs, and
 `source/plugin_server.cpp` the optional service below; both use the server-side
@@ -35,15 +34,16 @@ side of the handoff. The plugin runtime defaults `__nx_fs_num_sessions` to
 one when FS is initialized. A plugin can define its own value if it needs
 concurrent FS calls. Its returned ready event
 belongs to the runtime; the plugin signals it after its own initialization.
-The bootstrap waits up to 5 seconds for it. A plugin that is not ready by
-then keeps running, but HEN does not list its service. The bootstrap skips a
-plugin whose folder name is too long, whose `.nso` is incomplete, whose
-package it cannot write, or whose process the system refuses to create (for
-example, when Loader rejects the NSO); the plugins after it still start. A
-failure after the plugin's process exists, while starting it or handing it
-the services, stops the plugins after it, because the plugin may still hold
-`mig:usr`; HEN is running already, so startup goes on. `/kaihen/plugin-status.txt` has one line for each plugin:
-running, not listed, or not started, with the stage and result of a failure.
+HEN waits up to 5 seconds for it. A plugin that is not ready by
+then keeps running, but HEN does not list its service. A plugin whose folder
+name is too long, whose `.nso` is incomplete, whose package cannot be
+written, or whose process the system refuses to create (for example, when
+Loader rejects the NSO) is not started; the plugins after it still start.
+(The bootstrap of older builds also stopped the plugins after one that failed
+once its process existed, because that plugin might still hold `mig:usr`.)
+`/kaihen/plugin-status.txt` has one line for each plugin: running, not
+listed, or not started, with the stage and result of a failure. HEN writes it
+once every plugin has been tried; until then it is the last boot's.
 
 A plugin that reads or writes the running game, as a cheat engine does,
 uses RO's `ro:dmnt` service: `kaihenOpenProcessMemoryService`,
@@ -60,8 +60,10 @@ handle is open, the exited game's memory stays allocated.
 A plugin that patches FS's code with `kaihen/patch.h` needs FS's process
 handle. It opens `ldr:ro`, sends `kaihenAttachProcess`, gets HEN's session
 with `kaihenOpenHomebrewSession` and calls `henGetFilesystemProcess`.
-Startup gives HEN the handle after the plugins are ready, so the plugin asks
-again after NotInitialized, from a thread of its own or between requests.
+HEN has the handle once startup is over, before it starts the plugins; a
+plugin that also runs on older builds, which gave HEN the handle after the
+plugins were ready, asks again after NotInitialized, from a thread of its own
+or between requests.
 
 ## Plugin folders
 
@@ -136,10 +138,12 @@ HEN ends a plugin at once when it has no service or does not accept the
 request. A change that it made in another process can then outlast it.
 
 HEN and every plugin have the same program ID, so HEN ends a plugin by its
-process ID. The bootstrap tells HEN only about plugins with a service. HEN
-finds the others by their program ID and the order of `plugin-status.txt`.
-When one of those has exited before HEN looks, the rest are "unknown", and
-cannot be stopped or restarted until the console restarts.
+process ID. HEN starts the plugins itself, so it knows every plugin's process.
+(With older builds the bootstrap told HEN only about plugins with a service,
+and HEN found the others by their program ID and the order of
+`plugin-status.txt`; when one of those had exited before HEN looked, the rest
+were "unknown", and could not be stopped or restarted until the console
+restarted.)
 
 ## Optional IPC service
 
