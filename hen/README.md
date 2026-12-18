@@ -2,8 +2,10 @@
 
 HEN is the resident homebrew environment. The native bootstrap starts it
 and hands it the sessions it keeps for the whole boot: the FS proxy root,
-FS's SM session, the process handles for game launches, and the control
-sessions of the plugins. Build it with `make` in kaiHEN (or `make -C hen`);
+FS's SM session and the process handles for game launches. Once startup is
+over, HEN starts the plugins in `/kaihen/plugins` itself, as it does after a
+reload, and writes `/kaihen/plugin-status.txt` (`../libkaihen/PLUGINS.md`).
+Build it with `make` in kaiHEN (or `make -C hen`);
 `sh hen/test.sh` runs its host tests.
 
 One thread serves HEN's IPC and runs game arming as resumable steps. A
@@ -45,8 +47,9 @@ override_key = ZR
 attach = 0
 ```
 
-`[log] sd` keeps a fixed-size log in memory and appends only the new lines
-to `sdmc:/kaihen/hen-log.txt` every two seconds. It is off by default.
+`[log] sd` queues new lines in a fixed-size buffer and appends them to
+`sdmc:/kaihen/hen-log.txt` every two seconds; a log over 1 MiB is started
+afresh at HEN's first write. It is off by default, and nothing is kept then.
 
 ## Control interface
 

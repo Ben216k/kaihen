@@ -453,8 +453,8 @@ static void _launchConnectServices(LaunchState* args, bool plugin) {
     }
 }
 
-/// After the plugins: gives RO HEN's control session and starts game
-/// arming. Then closes the bootstrap's handle of HEN's session.
+/// Gives RO HEN's control session and starts game arming. The caller then
+/// closes the bootstrap's handle of HEN's session (_launchCloseHen).
 static void _launchFinishStartup(LaunchState* args) {
     Service hen = {};
     serviceCreate(&hen, args->hen_session);
@@ -462,7 +462,9 @@ static void _launchFinishStartup(LaunchState* args) {
     if (R_SUCCEEDED(args->result)) {
         args->result = _launchArmGame(args, &hen);
     }
+}
 
+static void _launchCloseHen(LaunchState* args) {
     // RO retains a copy after handoff. Close only our kernel handle;
     // CMIF Close would invalidate the shared session underneath RO.
     svcCloseHandle(args->hen_session);
@@ -766,11 +768,37 @@ static void _launchRun(LaunchState* args, ounce::CompilerTlsScope& tls) {
     if (R_FAILED(args->result)) {
         return;
     }
-    // A plugin that fails to start stops the plugins after it (it may still
-    // hold mig:usr), not the startup: HEN is running already.
-    _launchPlugins(args, tls, policy);
+    // The plugins start as soon as startup is over, started by HEN (as after
+    // a HEN reload) the moment its game arming is idle: a plugin that used FS
+    // during startup could keep startup from finishing (a hang at "Loading
+    // kaiHEN"), and a slow or broken plugin could hold it up. A HEN too old
+    // for that leaves them to the bootstrap, as before: a plugin that fails to
+    // start then stops the plugins after it (it may still hold mig:usr), not
+    // the startup, since HEN is running already.
+    bool hen_starts_plugins = false;
+    {
+        Service hen = {};
+        serviceCreate(&hen, args->hen_session);
+        args->mark(BootstrapOperation_PluginScan);
+        hen_starts_plugins = R_SUCCEEDED(henTakeBootPlugins(&hen));
+        if (!hen_starts_plugins) {
+            _launchPlugins(args, tls, policy);
+        }
+    }
     args->result = 0;
     _launchFinishStartup(args);
+    if (R_FAILED(args->result) && hen_starts_plugins) {
+        // RO or game arming did not start, so HEN, which starts the plugins
+        // from game arming, never will: they start here, as before, so that a
+        // failed step never leaves the console without its plugins.
+        const Result startup_result = args->result;
+        const BootstrapOperation startup_stage = args->stage;
+        args->result = 0;
+        _launchPlugins(args, tls, policy);
+        args->result = startup_result;
+        args->mark(startup_stage);
+    }
+    _launchCloseHen(args);
     if (R_SUCCEEDED(args->result)) {
         args->mark(BootstrapOperation_Complete);
     }

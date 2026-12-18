@@ -67,7 +67,7 @@ struct KaihenConfig {
     /// [layeredfs] enabled: whether HEN installs LayeredFS.
     bool layeredfs_enabled = true;
     /// [modules] attach: whether LayeredFS adds kaiHEN's attach module to
-    /// Switch 2 games. On by default (this build): Status Monitor's game cores
+    /// Switch 2 games. On by default: Status Monitor's game cores
     /// and frame rate, and plugins that reach the running game, need it. A
     /// game's section can override it (attach = 0).
     bool modules_attach = true;
