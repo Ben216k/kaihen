@@ -78,8 +78,11 @@ sdout: all $(HBLOADER_MAIN) $(BASE_ZIP)
 	cp bootstrap/build/bootstrap.bin $(SDOUT)/kaihen/bootstrap.bin
 	rm -rf $(BASE_DIR)
 
+# LayeredFS is built by HEN's Makefile (its resident images), so it is not one
+# of the components, but it is cleaned with them.
 clean:
 	for component in $(COMPONENTS); do $(MAKE) -C $$component clean; done
+	$(MAKE) -C layeredfs clean LIBOUNCE_NX=$(abspath $(LIBOUNCE))
 	rm -rf $(SDOUT) build/release
 
 .PHONY: all clean sdout $(COMPONENTS)
