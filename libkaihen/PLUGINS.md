@@ -25,6 +25,14 @@ window could hang the boot at "Loading kaiHEN": seen with nx-ovlloader, not on
 every boot. Starting the plugins from HEN after startup removes that window
 for every plugin.)
 
+HEN and every plugin are one program to HID (the same program ID, and no
+applet), so they share one set of supported pad IDs and styles: the last
+program to set them wins. A plugin that reads controllers sets at least what
+HEN uses, `HidNpadStyleSet_NpadStandard | HidNpadStyleTag_NpadSystemExt` for
+players 1 to 8 and handheld (`padConfigureInput(8, ...)` with those styles).
+A smaller set hides controllers from HEN's R check at a game's launch; HEN
+sets its own again while no pad answers, but a plugin should not rely on it.
+
 `source/plugin_runtime.cpp` provides that startup code for plugin NSOs, and
 `source/plugin_server.cpp` the optional service below; both use the server-side
 CMIF helpers in `source/cmif_server.hpp`. Their public
