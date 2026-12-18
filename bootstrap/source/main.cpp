@@ -43,12 +43,11 @@ enum PluginOutcome : u32 {
     PluginOutcome_NameTooLong,     ///< Not started: the folder name is too long.
     PluginOutcome_PackageFailed,   ///< Not started: its package could not be written.
     PluginOutcome_StartFailed,     ///< Starting it failed, and startup stopped.
-    PluginOutcome_AutoStartOff,    ///< Not started: its toolbox.json says "auto_start": false.
+    PluginOutcome_Manual,          ///< Not started: its folder has flags/manual.flag.
     PluginOutcome_NoExecutable,    ///< Not started: its folder has no <name>.nso.
     PluginOutcome_MoveFailed,      ///< Not started: <name>.nso could not be moved into its folder.
     PluginOutcome_BadExecutable,   ///< Not started: <name>.nso is incomplete or not an NSO.
     PluginOutcome_LaunchRefused,   ///< Not started: PM could not create its process.
-    PluginOutcome_Manual,          ///< Not started: its folder has flags/manual.flag.
 };
 
 struct LaunchState {
@@ -651,12 +650,11 @@ static const char* _launchPluginOutcomeText(PluginOutcome outcome) {
     case PluginOutcome_NameTooLong:     return "not started: the folder name is too long";
     case PluginOutcome_PackageFailed:   return "not started: its package could not be written";
     case PluginOutcome_StartFailed:     return "failed to start; the plugins after it were not started";
-    case PluginOutcome_AutoStartOff:    return "not started: auto_start is false in its toolbox.json";
+    case PluginOutcome_Manual:          return "not started: flags/manual.flag (started by hand only)";
     case PluginOutcome_NoExecutable:    return "not started: no <name>.nso in its folder";
     case PluginOutcome_MoveFailed:      return "not started: its .nso could not be moved into its folder";
     case PluginOutcome_BadExecutable:   return "not started: <name>.nso is incomplete or not an NSO";
     case PluginOutcome_LaunchRefused:   return "not started: the system could not load it";
-    case PluginOutcome_Manual:          return "not started: flags/manual.flag (started by hand only)";
     }
     return "unknown";
 }
@@ -699,10 +697,9 @@ static void _launchMoveFailed(void* context, const char* name, Result rc) {
 
 static PluginOutcome _launchSkippedOutcome(ounce::PluginFolderState state) {
     switch (state) {
-    case ounce::PluginFolderState_AutoStartOff: return PluginOutcome_AutoStartOff;
+    case ounce::PluginFolderState_Manual:        return PluginOutcome_Manual;
     case ounce::PluginFolderState_NoExecutable: return PluginOutcome_NoExecutable;
     case ounce::PluginFolderState_BadExecutable: return PluginOutcome_BadExecutable;
-    case ounce::PluginFolderState_Manual:        return PluginOutcome_Manual;
     default:                                    return PluginOutcome_NameTooLong;
     }
 }

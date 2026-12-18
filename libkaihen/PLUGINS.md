@@ -94,16 +94,11 @@ starts the plugin. `toolbox.json` is optional:
 
 ```json
 {
-    "auto_start": true,
     "requires_reboot": false,
     "load_priority": 50
 }
 ```
 
-- `auto_start`: when `false`, the plugin is not started at boot or on a HEN
-  reload. It can still be started with `henRunPluginAction`. This is the
-  plugin author's default; users switch a plugin off with `manual.flag`
-  instead (below).
 
 - `load_priority`: lower values start first. Plugins with the same value
   start in name order, ignoring case.
@@ -112,17 +107,16 @@ starts the plugin. `toolbox.json` is optional:
 
 Missing keys, and keys with the wrong type, keep the defaults shown above. A
 file that is not a single JSON object, or is larger than 1 KiB, uses all
-defaults.
+defaults. (An `auto_start` key, read by earlier builds, is ignored.)
 
-`flags/manual.flag` (an empty file; its contents are not read) is the user's
-own setting: a plugin whose folder has it is not started at boot or on a HEN
-reload, whatever `toolbox.json` says, and can still be started with
-`henRunPluginAction`. It is a file of its own so that updating a plugin, which
-may replace `toolbox.json`, keeps it. Plugin authors don't ship it, and tools
-that switch "start at boot" on and off (sysmodule managers) create or delete
-this file and leave `toolbox.json` alone.
+`flags/manual.flag` (an empty file; its contents are not read) keeps a plugin
+from starting at boot and on a HEN reload; it can still be started with
+`henRunPluginAction`. It is the user's setting, in a file of its own, so that
+updating a plugin, which may replace `toolbox.json`, keeps it. Tools that
+switch "start at boot" on and off (sysmodule managers) create or delete this
+file and leave `toolbox.json` alone.
 
-Plugins with `"auto_start": false` or `flags/manual.flag`, folders without a matching
+Plugins with `flags/manual.flag`, folders without a matching
 `.nso`, and `.nso` files that are truncated or not NSOs are listed as not
 started in `plugin-status.txt`; the other plugins still start.
 

@@ -7,8 +7,8 @@
  *
  * HEN reads every /kaihen/plugins/<name>/<name>.nso on the SD card, packages
  * it with the migration program's policy, and starts it, as it does after a
- * HEN reload. An optional toolbox.json in the folder sets auto_start and
- * load_priority (../PLUGINS.md).
+ * HEN reload. An optional toolbox.json in the folder sets load_priority, and
+ * flags/manual.flag keeps the plugin from starting at boot (../PLUGINS.md).
  * Then it hands the plugin an initialized SM session and the FS root through
  * a temporary mig:usr service. pluginRuntimeInitialize() receives those
  * handles and installs them as libounce service overrides, so that

@@ -132,8 +132,8 @@ the HOME Menu: hbmenu's sessions with the old HEN are gone.
    `/kaihen/bin/ro/main` beside the running RO, ends that one, and connects to
    the new one. Up to the old RO's end a failure leaves it running.
 5. It reads `kaihen.ini`, installs its own LayeredFS and starts the plugins
-   in `/kaihen/plugins` as at boot, without those whose `toolbox.json` has
-   `"auto_start": false` or whose folder has `flags/manual.flag`.
+   in `/kaihen/plugins` as at boot, without those whose folder has
+   `flags/manual.flag`.
 
 When LayeredFS cannot be removed completely, the new HEN runs without mods
 until the console restarts. `/kaihen/hen-reload.txt` has the last reload's

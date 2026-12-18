@@ -1570,7 +1570,7 @@ void HenServer::findReloadPlugins() {
 }
 
 /// Lists the plugins to start, the same way the bootstrap does: loose .nso
-/// files are moved into their folders, and folders with "auto_start": false
+/// files are moved into their folders, and folders with flags/manual.flag
 /// are skipped. A missing plugins folder is not an error.
 Result HenServer::listReloadPlugins() {
     reload_plugin_count_ = 0;
@@ -1676,7 +1676,7 @@ void HenServer::stepReloadPlugins() {
 //-----------------------------------------------------------------------------
 
 /// Lists the plugins to start at boot, as the bootstrap did (loose .nso files
-/// moved into their folders, "auto_start": false skipped, load_priority
+/// moved into their folders, flags/manual.flag skipped, load_priority
 /// order), records the ones that are not started, and hands the rest to
 /// stepReloadPlugins, which starts them one after the other at once. Called
 /// once, as soon as game arming runs (right after the bootstrap ends), with no
@@ -1733,9 +1733,6 @@ void HenServer::findBootPlugins() {
             name.name[sizeof(name.name) - 1] = '\0';
             break;
         }
-        case ounce::PluginFolderState_AutoStartOff:
-            recordBootPlugin(folder.name, "not started: auto_start is false in its toolbox.json", 0, 0);
-            break;
         case ounce::PluginFolderState_Manual:
             recordBootPlugin(folder.name, "not started: flags/manual.flag (started by hand only)", 0, 0);
             break;
