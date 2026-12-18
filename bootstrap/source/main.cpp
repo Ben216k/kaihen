@@ -48,6 +48,7 @@ enum PluginOutcome : u32 {
     PluginOutcome_MoveFailed,      ///< Not started: <name>.nso could not be moved into its folder.
     PluginOutcome_BadExecutable,   ///< Not started: <name>.nso is incomplete or not an NSO.
     PluginOutcome_LaunchRefused,   ///< Not started: PM could not create its process.
+    PluginOutcome_Manual,          ///< Not started: its folder has flags/manual.flag.
 };
 
 struct LaunchState {
@@ -655,6 +656,7 @@ static const char* _launchPluginOutcomeText(PluginOutcome outcome) {
     case PluginOutcome_MoveFailed:      return "not started: its .nso could not be moved into its folder";
     case PluginOutcome_BadExecutable:   return "not started: <name>.nso is incomplete or not an NSO";
     case PluginOutcome_LaunchRefused:   return "not started: the system could not load it";
+    case PluginOutcome_Manual:          return "not started: flags/manual.flag (started by hand only)";
     }
     return "unknown";
 }
@@ -700,6 +702,7 @@ static PluginOutcome _launchSkippedOutcome(ounce::PluginFolderState state) {
     case ounce::PluginFolderState_AutoStartOff: return PluginOutcome_AutoStartOff;
     case ounce::PluginFolderState_NoExecutable: return PluginOutcome_NoExecutable;
     case ounce::PluginFolderState_BadExecutable: return PluginOutcome_BadExecutable;
+    case ounce::PluginFolderState_Manual:        return PluginOutcome_Manual;
     default:                                    return PluginOutcome_NameTooLong;
     }
 }

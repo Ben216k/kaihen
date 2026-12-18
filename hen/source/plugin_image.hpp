@@ -278,6 +278,7 @@ enum PluginFolderState : u8 {
     PluginFolderState_NoExecutable, ///< The folder has no <name>.nso.
     PluginFolderState_BadExecutable, ///< <name>.nso is incomplete or not an NSO.
     PluginFolderState_NameTooLong,  ///< The name has PluginNameSize characters or more.
+    PluginFolderState_Manual,       ///< The folder has flags/manual.flag: started only by hand.
 };
 
 struct PluginFolder {

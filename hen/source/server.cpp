@@ -1736,6 +1736,9 @@ void HenServer::findBootPlugins() {
         case ounce::PluginFolderState_AutoStartOff:
             recordBootPlugin(folder.name, "not started: auto_start is false in its toolbox.json", 0, 0);
             break;
+        case ounce::PluginFolderState_Manual:
+            recordBootPlugin(folder.name, "not started: flags/manual.flag (started by hand only)", 0, 0);
+            break;
         case ounce::PluginFolderState_NoExecutable:
             recordBootPlugin(folder.name, "not started: no <name>.nso in its folder", 0, 0);
             break;

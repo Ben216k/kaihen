@@ -52,6 +52,15 @@ bool isFile(FsFileSystem* sd, const char* path) {
     return R_SUCCEEDED(fsFsGetEntryType(sd, path, &type)) && type == FsDirEntryType_File;
 }
 
+/// Whether /kaihen/plugins/<name>/flags/manual.flag exists: the user's own
+/// choice not to start the plugin at boot or on a HEN reload. It is a file of
+/// its own, so a plugin update that replaces toolbox.json keeps it.
+bool hasManualFlag(FsFileSystem* sd, const char* name) {
+    PluginPath path;
+    path.add(PluginRoot).add("/").add(name).add("/flags/manual.flag");
+    return path.fits && isFile(sd, path.text);
+}
+
 /// Reads /kaihen/plugins/<name>/toolbox.json, or returns the defaults.
 PluginToolbox readToolbox(FsFileSystem* sd, const char* name) {
     PluginToolbox toolbox;
@@ -115,8 +124,12 @@ PluginFolder inspectFolder(FsFileSystem* sd, const char* name) {
     }
     const PluginToolbox toolbox = readToolbox(sd, name);
     folder.load_priority = toolbox.load_priority;
-    folder.state = toolbox.auto_start ? PluginFolderState_Start
-                                      : PluginFolderState_AutoStartOff;
+    if (!toolbox.auto_start)
+        folder.state = PluginFolderState_AutoStartOff;
+    else if (hasManualFlag(sd, name))
+        folder.state = PluginFolderState_Manual;
+    else
+        folder.state = PluginFolderState_Start;
     return folder;
 }
 

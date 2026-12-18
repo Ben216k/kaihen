@@ -82,7 +82,9 @@ Each plugin lives in its own folder, named after its `.nso`:
 ├── my-plugin/
 │   ├── my-plugin.nso
 │   ├── my-plugin.nsp
-│   └── toolbox.json
+│   ├── toolbox.json
+│   └── flags/
+│       └── manual.flag
 └── other-plugin/
     └── other-plugin.nso
 ```
@@ -99,7 +101,10 @@ starts the plugin. `toolbox.json` is optional:
 ```
 
 - `auto_start`: when `false`, the plugin is not started at boot or on a HEN
-  reload. It can still be started with `henRunPluginAction`.
+  reload. It can still be started with `henRunPluginAction`. This is the
+  plugin author's default; users switch a plugin off with `manual.flag`
+  instead (below).
+
 - `load_priority`: lower values start first. Plugins with the same value
   start in name order, ignoring case.
 - `requires_reboot`: marks a static module for tools that manage
@@ -107,7 +112,17 @@ starts the plugin. `toolbox.json` is optional:
 
 Missing keys, and keys with the wrong type, keep the defaults shown above. A
 file that is not a single JSON object, or is larger than 1 KiB, uses all
-defaults. Plugins with `"auto_start": false`, folders without a matching
+defaults.
+
+`flags/manual.flag` (an empty file; its contents are not read) is the user's
+own setting: a plugin whose folder has it is not started at boot or on a HEN
+reload, whatever `toolbox.json` says, and can still be started with
+`henRunPluginAction`. It is a file of its own so that updating a plugin, which
+may replace `toolbox.json`, keeps it. Plugin authors don't ship it, and tools
+that switch "start at boot" on and off (sysmodule managers) create or delete
+this file and leave `toolbox.json` alone.
+
+Plugins with `"auto_start": false` or `flags/manual.flag`, folders without a matching
 `.nso`, and `.nso` files that are truncated or not NSOs are listed as not
 started in `plugin-status.txt`; the other plugins still start.
 
@@ -119,7 +134,8 @@ cannot be moved (for example, a file named `<name>` is in the way), the
 plugin is not started.
 
 The loader lists `/kaihen/plugins` and opens only `<name>/<name>.nso`,
-`<name>/toolbox.json` and `<name>/<name>.nsp`, by exact name. Entries whose
+`<name>/toolbox.json` and `<name>/<name>.nsp`, by exact name, and checks
+whether `<name>/flags/manual.flag` exists. Entries whose
 names start with `.` (such as macOS `._name` files and `.DS_Store`) and
 `__MACOSX` are never opened. `layeredfs` is built into HEN, so an old copy is
 never started. Earlier versions stored packages in `/kaihen/plugin-packages`;
