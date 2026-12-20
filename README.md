@@ -24,18 +24,24 @@ The `Hc` ones are high contrast.
    python3 palette/palette.py build path/to/Palettes mytheme.ini
    ```
 
-4. Copy `palette.bin` to `/kaihen/palette.bin` on the SD card and reload HEN.
-5. Change the theme in System Settings.
-6. Close Settings to the HOME Menu and open the Quick Menu.
-7. Change the theme back.
+4. Copy `palette.bin` to `/kaihen/palette.bin` on the SD card.
+5. Reload it. HEN only reads the file when it starts and doesn't notice changes.
+   Either reload HEN or call `henReloadPalette` from a homebrew app.
+6. Change the theme in System Settings.
+7. Close Settings to the HOME Menu and open the Quick Menu.
+8. Change the theme back.
 
-To undo it, delete `palette.bin` and repeat the reload and the theme changes.
+To undo it, delete `palette.bin` and repeat steps 5 to 8.
 
 `/kaihen/layeredfs/status.txt` says if the file was loaded. Palettes are matched
 by ID. If a firmware update changes them, build the file again from a new dump.
 
 The file format is in `palette/palette.py` and `layeredfs/palette_patch.hpp`.
-`henReloadPalette` in libkaihen reads the file again without a HEN reload.
+
+`henReloadPalette` is in `libkaihen/include/kaihen.h`. It's command 900 on the
+session from `kaihenOpenHomebrewSession`. It returns a `HenPaletteStatus` with
+the result and how many colors were loaded. `henGetPaletteStatus` (901) returns
+the same without reloading.
 
 The normal README is below.
 
