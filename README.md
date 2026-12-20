@@ -1,3 +1,46 @@
+# kaiHEN palette branch
+
+This branch patches the system UI palettes with colors from
+`/kaihen/palette.bin`. It only does colors. It's not intended for upstream and
+it's not in my releases. You're mostly on your own with it.
+
+## Making a palette.bin
+
+You need a build of this branch, Python 3 and the `.buip` files from your own
+firmware dump. They're in `Layout2/Palettes` in the RomFS of
+`0400000000001000`. `Black` is the dark theme and `White` is the light theme.
+The `Hc` ones are high contrast.
+
+1. List the color names:
+
+   ```sh
+   python3 palette/palette.py list path/to/Palettes Black
+   ```
+
+2. Write an ini with your colors. `palette/midnight.ini` is an example.
+3. Build it:
+
+   ```sh
+   python3 palette/palette.py build path/to/Palettes mytheme.ini
+   ```
+
+4. Copy `palette.bin` to `/kaihen/palette.bin` on the SD card and reload HEN.
+5. Change the theme in System Settings.
+6. Close Settings to the HOME Menu and open the Quick Menu.
+7. Change the theme back.
+
+To undo it, delete `palette.bin` and repeat the reload and the theme changes.
+
+`/kaihen/layeredfs/status.txt` says if the file was loaded. Palettes are matched
+by ID. If a firmware update changes them, build the file again from a new dump.
+
+The file format is in `palette/palette.py` and `layeredfs/palette_patch.hpp`.
+`henReloadPalette` in libkaihen reads the file again without a HEN reload.
+
+The normal README is below.
+
+---
+
 # kaiHEN (改変)
 
 kaiHEN (改変) is a homebrew environment and minimal "custom firmware" for Switch 2.
