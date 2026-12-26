@@ -303,6 +303,7 @@ static struct {
     bool found;
     u32 type;
     u64 address;
+    u64 pc;  // the faulting thread's PC
     u8 specific[0x20];
 } g_exception;
 
@@ -1043,7 +1044,16 @@ static void putBlock(Handle debug, const char *label, u64 address, u64 size) {
     }
 }
 
-// Prints the exception's details and the error code.
+// Whether the exception is one that a bad address causes.
+static bool isAbort(void) {
+    return g_exception.type == DebugException_InstructionAbort ||
+           g_exception.type == DebugException_DataAbort ||
+           g_exception.type == DebugException_AlignmentFault;
+}
+
+// Prints the exception's details and the error code. An abort's event has the
+// fault address in `address` and zero in `specific`, so the code's location
+// comes from the thread's PC.
 static void printCrash(Handle debug) {
     put("\ncrash: ");
     if (!g_exception.found) {
@@ -1053,7 +1063,8 @@ static void printCrash(Handle debug) {
         put(exceptionName(g_exception.type) ? exceptionName(g_exception.type)
                                             : "exception");
         put(" at ");
-        locationNamed(debug, g_exception.address);
+        locationNamed(debug, isAbort() && g_exception.pc ? g_exception.pc
+                                                         : g_exception.address);
         put("\n");
         switch (g_exception.type) {
         case DebugException_UndefinedInstruction:
@@ -1065,7 +1076,7 @@ static void printCrash(Handle debug) {
         case DebugException_DataAbort:
         case DebugException_AlignmentFault:
             put("  fault address ");
-            location(*(const u64 *)s);
+            location(*(const u64 *)s ? *(const u64 *)s : g_exception.address);
             put("\n");
             break;
         case DebugException_UndefinedSystemCall:
@@ -1231,6 +1242,22 @@ static void findHandlerFrame(Handle debug, u64 sp) {
     }
 }
 
+// Reads `size` bytes, or up to the end of the memory region if it ends before
+// that. Returns how many were read.
+static u32 readUpTo(Handle debug, void *out, u64 address, u32 size) {
+    if (R_SUCCEEDED(svcReadDebugProcessMemory(out, debug, address, size)))
+        return size;
+    MemoryInfo m = {0};
+    u32 page;
+    if (R_FAILED(svcQueryDebugProcessMemory(&m, &page, debug, address)) ||
+        m.addr + m.size - address >= size)
+        return 0;
+    size = m.addr + m.size - address;
+    return R_SUCCEEDED(svcReadDebugProcessMemory(out, debug, address, size))
+               ? size
+               : 0;
+}
+
 // Dumps 0x20 before to 0x60 after each of x0-x28 that points at readable data,
 // to show the object a function was working on and where a bad pointer came
 // from. Overlapping windows share one dump. Small values, unmapped addresses,
@@ -1390,10 +1417,11 @@ static void readThread(Handle debug, u64 thread, bool full) {
         put("  at lr\n");
         putInstructions(debug, context.lr);
         static u8 stack[0x400];
-        if (R_SUCCEEDED(svcReadDebugProcessMemory(
-                stack, debug, strip(context.sp), sizeof stack))) {
+        const u32 size =
+            readUpTo(debug, stack, strip(context.sp), sizeof stack);
+        if (size) {
             put("  stack from sp:\n    ");
-            bytes(stack, sizeof stack);
+            bytes(stack, size);
         }
         registerMemory(debug, &context);
         // The thread-local region starts with the IPC message buffer: the
@@ -1421,6 +1449,7 @@ static void gatherThread(Handle debug, u64 thread) {
     want(context.lr);
     backtrace(debug, context.fp, NULL);
     if (thread != g_fault_thread) return;
+    g_exception.pc = context.pc.x;
     findHandlerFrame(debug, context.sp);
     if (g_handler.found) {
         want(g_handler.site);
