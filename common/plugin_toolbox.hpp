@@ -15,8 +15,7 @@
  */
 
 #pragma once
-// A plugin's toolbox.json, as HEN, the bootstrap and LayeredFS read it. Calls
-// no library function, because LayeredFS's code in FS has none.
+// A plugin's toolbox.json, as HEN and the bootstrap read it.
 #include <cstddef>
 #include <cstdint>
 
@@ -34,9 +33,6 @@ struct PluginToolbox {
     bool requires_reboot = false;
     /// Lower values start first. Ties are ordered by name.
     int32_t load_priority = 50;
-    /// The plugin is a module that LayeredFS adds to games
-    /// (attach/README.md), not a program: HEN never starts it.
-    bool attach = false;
 };
 
 constexpr size_t MaxToolboxSize = 1024;
@@ -183,8 +179,6 @@ inline bool parsePluginToolbox(const char* text, size_t size, PluginToolbox* out
                     readBool(word, length, &read.requires_reboot);
                 else if (sameText(key, key_length, "load_priority"))
                     readInteger(word, length, &read.load_priority);
-                else if (sameText(key, key_length, "attach"))
-                    readBool(word, length, &read.attach);
             }
             if (take(cursor, '}')) break;
             if (!take(cursor, ',')) return false;

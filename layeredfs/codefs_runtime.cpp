@@ -169,6 +169,8 @@ extern "C" void layeredfsObserveCodeFsMount(
     const bool homebrew =
         __atomic_load_n(&layeredfsCodeFsBindings->homebrew_program_id,
                         __ATOMIC_ACQUIRE) == requested_program_id;
+    if (!homebrew)
+        readCodeFsModuleFolders(layeredfsCodeFsBindings, &slot->workspace.module_folders);
     const CodeFsMountResult prepared = homebrew
         ? prepareCodeFsHomebrewMount(filesystem, layeredfsSdFilesystem,
                                      requested_program_id, fileMethods(),
@@ -177,7 +179,8 @@ extern "C" void layeredfsObserveCodeFsMount(
                              requested_program_id, fileMethods(),
                              directoryMethods(), &slot->workspace,
                              codeFsAttachesModule(layeredfsCodeFsBindings,
-                                                  requested_program_id));
+                                                  requested_program_id),
+                             &slot->workspace.module_folders);
     publishCodeFsBinding(slot,
         prepared.status == CodeFsMountStatus::Ready &&
         slot->workspace.program_id == requested_program_id);

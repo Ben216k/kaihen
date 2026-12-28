@@ -67,8 +67,8 @@ struct KaihenConfig {
     /// [layeredfs] enabled: whether HEN installs LayeredFS.
     bool layeredfs_enabled = true;
     /// [modules] attach: whether LayeredFS adds kaiHEN's attach module and
-    /// the plugins with attach in toolbox.json to games. Plugins that reach the
-    /// running game need it. A game's section can override it (attach = 0).
+    /// the modules of running plugins to games. Plugins that reach the running
+    /// game need it. A game's section can override it (attach = 0).
     bool modules_attach = true;
     KaihenGameSettings games[KaihenMaxGameSections] = {};
     size_t game_count = 0;

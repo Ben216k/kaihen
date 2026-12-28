@@ -96,18 +96,23 @@ void scanPatchRoot(void* sd_filesystem,
     if (scan.status != SdTreeScanStatus::Success) workspace->patch_count = 0;
 }
 
-bool formatLoosePath(char (&path)[CodeFsModPathCapacity], uint64_t program_id) {
-    // The folder is named after the program ID with its last three hex
-    // digits cleared, as contentsFolderId in storage_bindings.cpp names it.
-    if (!isApplicationProgramId(program_id)) return false;
+/// Writes the ID that a game's folders on SD have, "0400000000016000", and
+/// a terminating zero: the program ID with its last three digits cleared, as
+/// contentsFolderId in storage_bindings.cpp has it.
+void formatFolderId(char* out, uint64_t program_id) {
     const uint64_t base_id = program_id & ~0xfffull;
+    for (int shift = 60; shift >= 0; shift -= 4) *out++ = Hex[(base_id >> shift) & 0xf];
+    *out = '\0';
+}
+
+bool formatLoosePath(char (&path)[CodeFsModPathCapacity], uint64_t program_id) {
+    if (!isApplicationProgramId(program_id)) return false;
     size_t position = 0;
     for (size_t index = 0; PathPrefix[index]; index++) {
         path[position++] = PathPrefix[index];
     }
-    for (int shift = 60; shift >= 0; shift -= 4) {
-        path[position++] = Hex[(base_id >> shift) & 0xf];
-    }
+    formatFolderId(path + position, program_id);
+    position += 16;
     for (size_t index = 0; PathSuffix[index]; index++) {
         path[position++] = PathSuffix[index];
     }
@@ -224,15 +229,6 @@ bool sdFileSize(void* sd_filesystem, const CodeFsFileMethods& methods,
     return sized;
 }
 
-bool fileExists(void* sd_filesystem, const CodeFsFileMethods& methods,
-                const char* path) {
-    void* file = nullptr;
-    CodeFsFileOutput output = {&file};
-    if (methods.open(sd_filesystem, &output, path, 1) || !file) return false;
-    methods.release(file);
-    return true;
-}
-
 /// Lists a module on SD for the view, if the file is an NSO: Loader fails the
 /// game's launch on anything else.
 void listModule(void* sd_filesystem, const CodeFsFileMethods& methods,
@@ -256,30 +252,9 @@ void listModule(void* sd_filesystem, const CodeFsFileMethods& methods,
     methods.release(file);
 }
 
-/// Whether the toolbox.json at `path` has "attach": true.
-bool isAttachPlugin(void* sd_filesystem, const CodeFsFileMethods& methods,
-                    const char* path, char (&text)[ounce::MaxToolboxSize]) {
-    void* file = nullptr;
-    CodeFsFileOutput output = {&file};
-    if (methods.open(sd_filesystem, &output, path, 1) || !file) return false;
-    const CodeFsFileBuffer buffer = {text, sizeof(text)};
-    int64_t size = 0;
-    uint64_t count = 0;
-    ounce::PluginToolbox toolbox;
-    if (!methods.get_size(file, &size) && size > 0 &&
-        size <= static_cast<int64_t>(sizeof(text)) &&
-        !methods.read(file, &count, 0, &buffer, size, 0) &&
-        count == static_cast<uint64_t>(size))
-        ounce::parsePluginToolbox(text, count, &toolbox);
-    methods.release(file);
-    return toolbox.attach;
-}
-
-/// Writes "/kaihen/plugins/<name>/<file><extension>" to path. False when it
-/// does not fit.
-bool formatPluginPath(char (&path)[CodeFsModulePathCapacity], const char* name,
-                      const char* file, const char* extension) {
-    const char* const parts[] = {PluginFolderPath, "/", name, "/", file, extension};
+/// Joins the parts to path. False when it does not fit.
+template <size_t Count>
+bool joinPath(char (&path)[CodeFsModulePathCapacity], const char* const (&parts)[Count]) {
     size_t used = 0;
     for (const char* part : parts) {
         for (; *part; part++) {
@@ -291,46 +266,161 @@ bool formatPluginPath(char (&path)[CodeFsModulePathCapacity], const char* name,
     return true;
 }
 
+/// What a folder's exceptions.txt says of a game.
+enum class ModuleException {
+    None,
+    NoPlugins, ///< Only core.nso.
+    NoModules,
+};
+
+/// Finds a game's lines in an exceptions.txt, which is read in pieces.
+class ExceptionReader {
+  public:
+    explicit ExceptionReader(uint64_t program_id) : base_id_(program_id & ~0xfffull) {}
+
+    ModuleException result() const { return result_; }
+
+    void take(char c) {
+        if (c == '\n' || c == '\r') {
+            id_ = 0;
+            digits_ = 0;
+            has_x_ = false;
+            ignored_ = false;
+            return;
+        }
+        if (ignored_) return;
+        const uint8_t byte = static_cast<uint8_t>(c);
+        if (!digits_ && !has_x_) {
+            if (c == 'X' || c == 'x') {
+                has_x_ = true;
+                return;
+            }
+            if (byte == 0xef || byte == 0xbb || byte == 0xbf) return; // a byte order mark
+        }
+        uint32_t digit = 0;
+        if (c >= '0' && c <= '9') digit = static_cast<uint32_t>(c - '0');
+        else if (c >= 'a' && c <= 'f') digit = static_cast<uint32_t>(c - 'a') + 10;
+        else if (c >= 'A' && c <= 'F') digit = static_cast<uint32_t>(c - 'A') + 10;
+        else {
+            ignored_ = true;
+            return;
+        }
+        id_ = id_ << 4 | digit;
+        if (++digits_ < 16) return;
+        ignored_ = true; // the rest of the line is the user's own note
+        if ((id_ & ~0xfffull) != base_id_) return;
+        if (has_x_) result_ = ModuleException::NoModules;
+        else if (result_ == ModuleException::None) result_ = ModuleException::NoPlugins;
+    }
+
+  private:
+    uint64_t base_id_;
+    uint64_t id_ = 0;
+    uint32_t digits_ = 0;
+    bool has_x_ = false;
+    bool ignored_ = false;
+    ModuleException result_ = ModuleException::None;
+};
+
+/// A file that is missing or can't be read leaves no game out.
+ModuleException readModuleException(void* sd_filesystem, const CodeFsFileMethods& methods,
+                                    const char* path, uint64_t program_id,
+                                    char (&text)[CodeFsTextCapacity]) {
+    void* file = nullptr;
+    CodeFsFileOutput output = {&file};
+    if (methods.open(sd_filesystem, &output, path, 1) || !file)
+        return ModuleException::None;
+    ExceptionReader reader(program_id);
+    const CodeFsFileBuffer buffer = {text, sizeof(text)};
+    int64_t size = 0;
+    if (methods.get_size(file, &size)) size = 0;
+    for (int64_t offset = 0; offset < size;) {
+        const int64_t wanted = size - offset < static_cast<int64_t>(sizeof(text))
+            ? size - offset : static_cast<int64_t>(sizeof(text));
+        uint64_t count = 0;
+        if (methods.read(file, &count, offset, &buffer, wanted, 0) ||
+            !count || count > static_cast<uint64_t>(wanted)) break;
+        for (uint64_t index = 0; index < count; index++) reader.take(text[index]);
+        offset += static_cast<int64_t>(count);
+    }
+    methods.release(file);
+    return reader.result();
+}
+
 bool nameBefore(const char* left, const char* right) {
     while (*left && *left == *right) left++, right++;
     return static_cast<uint8_t>(*left) < static_cast<uint8_t>(*right);
 }
 
-/// Lists kaiHEN's attach module, then the plugins' by name. Uses
-/// native_files, which the native scan fills later.
-void listModules(void* sd_filesystem, const CodeFsFileMethods& file_methods,
-                 const CodeFsDirectoryMethods& directory_methods,
-                 CodeFsMountWorkspace* workspace) {
-    for (size_t index = 0; index < sizeof(AttachModulePath); index++)
-        workspace->module_paths[0][index] = AttachModulePath[index];
-    listModule(sd_filesystem, file_methods, workspace);
+/// Whether a file of a plugins/ folder is a module: <name>.nso, and
+/// not a hidden file such as macOS's.
+bool isModuleName(const char* name) {
+    size_t length = 0;
+    while (name[length]) length++;
+    return name[0] != '.' && length > 4 && name[length - 4] == '.' &&
+           (name[length - 3] | 0x20) == 'n' && (name[length - 2] | 0x20) == 's' &&
+           (name[length - 1] | 0x20) == 'o';
+}
 
-    CodeFsScannedFile* const folders = workspace->native_files;
+/// Lists the modules in <folder>/plugins<subfolder> by name. Uses native_files,
+/// which the native scan fills later.
+void listPluginFolder(void* sd_filesystem, const CodeFsFileMethods& file_methods,
+                      const CodeFsDirectoryMethods& directory_methods,
+                      CodeFsMountWorkspace* workspace, const char* folder,
+                      const char* subfolder) {
+    if (workspace->module_count == CodeFsMaxModules ||
+        !joinPath(workspace->module_paths[workspace->module_count],
+                  {folder, "/plugins", subfolder}))
+        return;
+    CodeFsScannedFile* const files = workspace->native_files;
     size_t count = 0;
-    scanCodeFsDirectory(sd_filesystem, PluginFolderPath, directory_methods,
-                        &workspace->directory_entry, folders, CodeFsMaxFiles,
-                        &count, true);
+    scanCodeFsDirectory(sd_filesystem, workspace->module_paths[workspace->module_count],
+                        directory_methods, &workspace->directory_entry, files,
+                        CodeFsMaxFiles, &count, true);
     const char* last = "";
     while (workspace->module_count < CodeFsMaxModules) {
         const char* next = nullptr;
         for (size_t index = 0; index < count; index++) {
-            const char* const name = folders[index].name;
-            if (name[0] != '.' && nameBefore(last, name) &&
+            const char* const name = files[index].name;
+            if (isModuleName(name) && nameBefore(last, name) &&
                 (!next || nameBefore(name, next)))
                 next = name;
         }
         if (!next) return;
         last = next;
+        if (joinPath(workspace->module_paths[workspace->module_count],
+                     {folder, "/plugins", subfolder, "/", next}))
+            listModule(sd_filesystem, file_methods, workspace);
+    }
+}
+
+/// Lists kaiHEN's attach module, then those of the folders.
+void listModules(void* sd_filesystem, const CodeFsFileMethods& file_methods,
+                 const CodeFsDirectoryMethods& directory_methods,
+                 CodeFsMountWorkspace* workspace, const CodeFsModuleFolders* folders,
+                 uint64_t program_id) {
+    for (size_t index = 0; index < sizeof(AttachModulePath); index++)
+        workspace->module_paths[0][index] = AttachModulePath[index];
+    listModule(sd_filesystem, file_methods, workspace);
+
+    char game_folder[18] = {'/'};
+    formatFolderId(game_folder + 1, program_id);
+    for (size_t index = 0; folders && index < folders->count &&
+         index < CodeFsMaxModuleFolders; index++) {
+        const char* const folder = folders->paths[index];
+        if (workspace->module_count == CodeFsMaxModules) return;
         char (&path)[CodeFsModulePathCapacity] =
             workspace->module_paths[workspace->module_count];
-        // manual.flag: the user's choice not to run the plugin
-        // (common/plugin_folder.cpp).
-        if (formatPluginPath(path, next, "toolbox", ".json") &&
-            isAttachPlugin(sd_filesystem, file_methods, path, workspace->toolbox) &&
-            formatPluginPath(path, next, "flags/manual", ".flag") &&
-            !fileExists(sd_filesystem, file_methods, path) &&
-            formatPluginPath(path, next, next, ".nso"))
+        if (!joinPath(path, {folder, "/exceptions.txt"})) continue;
+        const ModuleException exception = readModuleException(
+            sd_filesystem, file_methods, path, program_id, workspace->text);
+        if (exception == ModuleException::NoModules) continue;
+        if (joinPath(path, {folder, "/core.nso"}))
             listModule(sd_filesystem, file_methods, workspace);
+        if (exception == ModuleException::NoPlugins) continue;
+        listPluginFolder(sd_filesystem, file_methods, directory_methods, workspace, folder, "");
+        listPluginFolder(sd_filesystem, file_methods, directory_methods, workspace, folder,
+                         game_folder);
     }
 }
 
@@ -411,7 +501,8 @@ CodeFsMountResult prepareCodeFsMount(void* native_filesystem,
                                      const CodeFsFileMethods& file_methods,
                                      const CodeFsDirectoryMethods& directory_methods,
                                      CodeFsMountWorkspace* workspace,
-                                     bool add_module) {
+                                     bool add_module,
+                                     const CodeFsModuleFolders* folders) {
     const CodeFsScanResult no_scan = {CodeFsScanStatus::InvalidInput, 0};
     if (!native_filesystem || !sd_filesystem || !workspace) {
         return {CodeFsMountStatus::InvalidInput,
@@ -444,7 +535,8 @@ CodeFsMountResult prepareCodeFsMount(void* native_filesystem,
         CodeFsPackageStatus::Success;
     const bool has_mods = loose_count || workspace->has_package || workspace->patch_count;
     if (add_module)
-        listModules(sd_filesystem, file_methods, directory_methods, workspace);
+        listModules(sd_filesystem, file_methods, directory_methods, workspace,
+                    folders, requested_program_id);
     if (!has_mods && !workspace->module_count) {
         return {CodeFsMountStatus::NativeOnly,
                 CodeFsIdentityStatus::NotChecked, loose_scan,

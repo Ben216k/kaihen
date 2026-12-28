@@ -280,6 +280,7 @@ void HenServer::closeSession(SessionRef session) {
     if (session.kind != SessionKind::Homebrew) {
         return;
     }
+    removeGameModules(session.index);
     if (session.index == reload_client_index_) {
         // The application that asked for a reload was closed. The reloader's
         // thread may still copy its handle to the new HEN.
@@ -552,6 +553,15 @@ void HenServer::serveHomebrewCommand(const ReceivedRequest& request, u32 index,
     case HenHomebrewCommand_GetFilesystemProcess:
         reply.result = getFilesystemProcess(&reply.copy_handle);
         break;
+    case HenHomebrewCommand_AddGameModules: {
+        HenGameModuleFolder folder;
+        if (request.data_size < sizeof(folder)) {
+            break;
+        }
+        std::memcpy(&folder, request.data, sizeof(folder));
+        reply.result = addGameModules(folder, index);
+        break;
+    }
     case HenHomebrewCommand_GetServiceManager:
         // A session of the program's own on the SM proxy, never the master:
         // SM closes a session after a malformed request, and the master
@@ -907,6 +917,49 @@ Result HenServer::openPlugin(const HenPluginName& name, Handle* out_session) {
         return rc;
     }
     return MAKERESULT(Module_Libnx, LibnxError_NotFound);
+}
+
+/// Games get the folder's modules while the session is open.
+Result HenServer::addGameModules(const HenGameModuleFolder& folder, u32 session) {
+    if (!ounce::isGameModuleFolder(folder.path)) {
+        return MAKERESULT(Module_Libnx, LibnxError_BadInput);
+    }
+    for (u32 index = 0; index < game_module_count_; index++) {
+        if (game_modules_[index].session == session ||
+            ounce::samePluginName(game_modules_[index].folder.path, folder.path)) {
+            return MAKERESULT(Module_Libnx, LibnxError_AlreadyInitialized);
+        }
+    }
+    if (game_module_count_ == HEN_MAX_GAME_MODULE_FOLDERS) {
+        return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    }
+    game_modules_[game_module_count_++] = {folder, session};
+    publishGameModules();
+    hen::logWrite("hen game modules: %s added", folder.path);
+    return 0;
+}
+
+void HenServer::removeGameModules(u32 session) {
+    for (u32 index = 0; index < game_module_count_; index++) {
+        if (game_modules_[index].session != session) {
+            continue;
+        }
+        hen::logWrite("hen game modules: %s removed", game_modules_[index].folder.path);
+        game_module_count_--;
+        for (u32 next = index; next < game_module_count_; next++) {
+            game_modules_[next] = game_modules_[next + 1];
+        }
+        publishGameModules();
+        return;
+    }
+}
+
+void HenServer::publishGameModules() {
+    HenGameModuleFolder folders[HEN_MAX_GAME_MODULE_FOLDERS] = {};
+    for (u32 index = 0; index < game_module_count_; index++) {
+        folders[index] = game_modules_[index].folder;
+    }
+    layeredfs_.setModuleFolders(folders, game_module_count_);
 }
 
 void HenServer::removePlugin(u32 index) {
@@ -1740,9 +1793,6 @@ void HenServer::findBootPlugins() {
         }
         case ounce::PluginFolderState_Manual:
             recordBootPlugin(folder.name, "not started: flags/manual.flag (started by hand only)", 0, 0);
-            break;
-        case ounce::PluginFolderState_Attach:
-            recordBootPlugin(folder.name, "added to games: attach in toolbox.json", 0, 0);
             break;
         case ounce::PluginFolderState_NoExecutable:
             recordBootPlugin(folder.name, "not started: no <name>.nso in its folder", 0, 0);

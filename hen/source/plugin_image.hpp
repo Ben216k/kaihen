@@ -51,6 +51,27 @@ inline bool samePluginName(const char* a, const char* b) {
     return lower(*a) == lower(*b);
 }
 
+/// Whether a HenGameModuleFolder's path is one that LayeredFS can use:
+/// absolute, terminated, without a slash at its end or an empty, "." or ".."
+/// part.
+template <size_t Size>
+bool isGameModuleFolder(const char (&path)[Size]) {
+    const size_t length = strnlen(path, sizeof(path));
+    if (length < 2 || length == sizeof(path) || path[0] != '/' || path[length - 1] == '/')
+        return false;
+    for (size_t index = 0; index < length; index++) {
+        const char c = path[index];
+        if (static_cast<unsigned char>(c) < 0x20 || c == ':' || c == '\\') return false;
+        if (c != '/') continue;
+        const char* const part = path + index + 1;
+        const size_t part_length = std::strcspn(part, "/");
+        if (!part_length || (part[0] == '.' && (part_length == 1 ||
+                                                (part_length == 2 && part[1] == '.'))))
+            return false;
+    }
+    return true;
+}
+
 /// Case-insensitive comparison, matching the SD card's file system. Used to
 /// order plugins that share a load_priority.
 inline int comparePluginNames(const char* a, const char* b) {
@@ -107,7 +128,6 @@ inline bool pluginFilePath(char* out, size_t capacity, const char* prefix, const
 enum PluginFolderState : u8 {
     PluginFolderState_Start,        ///< Started at boot and by a HEN reload.
     PluginFolderState_Manual,       ///< The folder has flags/manual.flag: started only by hand.
-    PluginFolderState_Attach,       ///< toolbox.json has attach: LayeredFS adds it to games.
     PluginFolderState_NoExecutable, ///< The folder has no <name>.nso.
     PluginFolderState_BadExecutable, ///< <name>.nso is incomplete or not an NSO.
     PluginFolderState_NameTooLong,  ///< The name has PluginNameSize characters or more.

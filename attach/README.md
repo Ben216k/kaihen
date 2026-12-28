@@ -32,26 +32,44 @@ The module is linked as a shared object without startup files
 The module does not measure the game's cores. A plugin may run on cores 0-7
 (`../libkaihen/PLUGINS.md`) and reads each core's idle ticks itself.
 
-## Plugins that run in games
+## Plugins' modules for games
 
-A plugin with `"attach": true` in its `toolbox.json` is a module for games
-instead of a program: LayeredFS adds its
-`sdmc:/kaihen/plugins/<name>/<name>.nso` to every game that gets kaiHEN's
-module, in the subsdk slots after it, in the order of the plugins' names, and
-HEN does not start it. Each project keeps its module in its own folder, so
-kaiHEN's own file and its updates stay out of it.
+A plugin can have modules added to games. It opens a HEN session and sends
+`HenHomebrewCommand_AddGameModules` (`henAddGameModules` in `kaihen.h`) with a
+folder on the SD card, such as `/SaltySD`. While that session is open, every
+game that gets kaiHEN's module also gets, in the subsdk slots after it and in
+this order:
 
-`flags/manual.flag` turns such a plugin off, as it does others, and
-`attach = 0` turns all of them off. A change on SD applies when a game starts.
+```
+<folder>/
+├── core.nso
+├── plugins/
+│   ├── *.nso                  every game
+│   └── <program ID>/*.nso     one game
+└── exceptions.txt
+```
 
-The module is an NSO linked like this one: 64-bit, MOD0 at the start, and a
-`DT_INIT` that sets up its work and returns, because the game's `main` waits
-for it. A game has ten `subsdk` slots for its own modules, its mod's,
-kaiHEN's and the plugins'; those that find none free are left out. A file that
-is not an NSO is left out as well.
+The path is absolute, at most 63 characters, without a slash at its end. Other
+files in the folder are left alone. The files of a folder go by name. `<program ID>` is the game's folder name in
+`/kaihen/contents/`: 16 hex digits, the last three zero. Every part is optional.
 
-A kaiHEN from before `attach` tries to start such a plugin as a
-program, which can hold up startup: tell users which version it needs.
+A line of `exceptions.txt` that starts with a program ID keeps the modules in
+`plugins/` out of that game. With an `X` before the ID, `core.nso` is kept out
+too. The rest of the line is free for a note.
+
+The session closes when the plugin ends, so stopping the plugin is enough to
+turn its modules off. All of this applies when a game starts; a running game
+keeps its modules. `[modules] attach = 0` turns the modules off as well, for
+every game or for one.
+
+A module is an NSO linked like kaiHEN's: 64-bit, MOD0 at the start, and a
+`DT_INIT`, if it has one, that sets up its work and returns, because the game's
+`main` waits for it. A game has ten `subsdk` slots for its own modules, its
+mod's, kaiHEN's and the plugins'; those that find none free are left out. A
+file that is not an NSO is left out as well.
+
+At most four folders can be added at a time, each once. A kaiHEN without the command
+answers `KAIHEN_RESULT_UNKNOWN_COMMAND`.
 
 kaiHEN's module does not count the game's frame rate: that is a plugin's
 work.

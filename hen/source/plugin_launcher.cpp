@@ -202,21 +202,16 @@ Result PluginLauncher::checkExecutable(const char* path) {
     return 0;
 }
 
-/// Moves a loose <name>.nso into its folder first, as the bootstrap does,
-/// reads toolbox.json, and writes the package that startNewProcess launches
-/// first.
+/// Moves a loose <name>.nso into its folder first, as the bootstrap does, and
+/// writes the package that startNewProcess launches first.
 Result PluginLauncher::preparePackage() {
     mark(HenPluginStage_Package);
     const char* name = outcome_.request.name.name;
     FsFileSystem sd = {};
     R_TRY(ounce::openPluginSdCard(fs_root_, &sd));
     const Result moved = ounce::movePluginIntoFolder(&sd, name);
-    const ounce::PluginToolbox toolbox =
-        R_SUCCEEDED(moved) ? ounce::readPluginToolbox(&sd, name) : ounce::PluginToolbox{};
     fsFsClose(&sd);
     R_TRY(moved);
-    // A module for games is not a program.
-    R_UNLESS(!toolbox.attach, KAIHEN_RESULT_BAD_PLUGIN_FILE);
     R_UNLESS(ounce::pluginFilePath(executable_path_, sizeof(executable_path_), "", name, ".nso") &&
              ounce::pluginFilePath(package_path_, sizeof(package_path_), "", name, ".nsp") &&
              ounce::pluginFilePath(package_name_, sizeof(package_name_), "@Sdcard:", name, ".nsp"),

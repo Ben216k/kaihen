@@ -11,7 +11,7 @@ index 5977a16..d78adfc 100644
 +//-----------------------------------------------------------------------------
 +
 +// The frame rate of the program that runs in this process, kept as a plugin in
-+// a game (Light Salt) keeps the game's. The loader only holds it: it gives its
++// a game (Lite Salt) keeps the game's. The loader only holds it: it gives its
 +// address to each program as the homebrew ABI entry 'OFPS' (config.h), and a
 +// library that counts its pictures (kaiHEN's libounce counter; a game loader
 +// such as N Launcher's, through it) writes there. Status Monitor reads it

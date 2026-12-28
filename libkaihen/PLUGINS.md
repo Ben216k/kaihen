@@ -95,8 +95,7 @@ starts the plugin. `toolbox.json` is optional:
 ```json
 {
     "requires_reboot": false,
-    "load_priority": 50,
-    "attach": false
+    "load_priority": 50
 }
 ```
 
@@ -105,9 +104,6 @@ starts the plugin. `toolbox.json` is optional:
   start in name order, ignoring case.
 - `requires_reboot`: marks a static module for tools that manage
   sysmodules. kaiHEN does not use it.
-- `attach`: when `true`, the plugin is a module for games and not a program:
-  LayeredFS adds its `.nso` to games as they start, and HEN never starts it
-  (`../attach/README.md`). The other keys have no effect then.
 
 Missing keys, and keys with the wrong type, keep the defaults shown above. A
 file that is not a single JSON object, or is larger than 1 KiB, uses all
@@ -135,7 +131,8 @@ updating a plugin, which may replace `toolbox.json`, keeps it. Tools that
 switch "start at boot" on and off (sysmodule managers) create or delete this
 file and leave `toolbox.json` alone.
 
-For a plugin with `attach`, `flags/manual.flag` keeps it out of games.
+A plugin can also have the modules of a folder added to games as they start,
+for as long as it runs: `henAddGameModules` (`../attach/README.md`).
 
 Plugins with `flags/manual.flag`, folders without a matching
 `.nso`, and `.nso` files that are truncated or not NSOs are listed as not
