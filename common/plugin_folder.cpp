@@ -122,9 +122,7 @@ PluginFolder inspectFolder(FsFileSystem* sd, const char* name) {
         folder.state = PluginFolderState_BadExecutable;
         return folder;
     }
-    const PluginToolbox toolbox = readPluginToolbox(sd, name);
-    folder.load_priority = toolbox.load_priority;
-    folder.multicore = toolbox.multicore;
+    folder.load_priority = readPluginToolbox(sd, name).load_priority;
     folder.state = hasManualFlag(sd, name) ? PluginFolderState_Manual
                                            : PluginFolderState_Start;
     return folder;

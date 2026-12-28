@@ -186,9 +186,11 @@ numbers (`codefs_view.cpp`). With a game that has `subsdk0`, a mod's
 With `[modules] attach` on (`../hen/README.md`), the view of a 64-bit
 game also gets kaiHEN's attach module, `sdmc:/kaihen/bin/attach/subsdk`, in
 the next free slot after the game's and the mod's modules (`../attach/`).
-Such a game then has a view even without mods. HEN writes the setting and
-the games that override it into the resident's binding table before it
-turns forwarding on.
+After it come the modules of the folders that plugins asked HEN for, while there
+are free slots (`../attach/README.md`). Such a game then has a view even without
+mods. HEN writes the setting and the games that override it into the
+resident's binding table before it turns forwarding on, and those folders
+whenever a plugin asks or ends.
 
 The view is bound to that CodeFS object (`codefs_bindings`) until its final
 release. A package member is a window into `exefs.nsp`

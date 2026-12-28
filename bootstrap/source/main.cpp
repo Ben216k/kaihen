@@ -48,7 +48,6 @@ enum PluginOutcome : u32 {
     PluginOutcome_MoveFailed,      ///< Not started: <name>.nso could not be moved into its folder.
     PluginOutcome_BadExecutable,   ///< Not started: <name>.nso is incomplete or not an NSO.
     PluginOutcome_LaunchRefused,   ///< Not started: PM could not create its process.
-    PluginOutcome_MulticoreUnavailable, ///< Not started: requires HEN's LayeredFS handoff broker.
 };
 
 struct LaunchState {
@@ -656,8 +655,6 @@ static const char* _launchPluginOutcomeText(PluginOutcome outcome) {
     case PluginOutcome_MoveFailed:      return "not started: its .nso could not be moved into its folder";
     case PluginOutcome_BadExecutable:   return "not started: <name>.nso is incomplete or not an NSO";
     case PluginOutcome_LaunchRefused:   return "not started: the system could not load it";
-    case PluginOutcome_MulticoreUnavailable:
-        return "not started: multi-core plugins require LayeredFS on a supported FS build";
     }
     return "unknown";
 }
@@ -738,13 +735,6 @@ static void _launchPlugins(LaunchState* args, ounce::CompilerTlsScope& tls,
     for (u32 index = 0; index < count; index++) {
         if (plugins[index].state != ounce::PluginFolderState_Start)
             break;
-        if (plugins[index].multicore) {
-            args->result = KAIHEN_RESULT_MULTICORE_UNAVAILABLE;
-            _launchRecordPlugin(args, plugins[index].name,
-                                PluginOutcome_MulticoreUnavailable);
-            args->result = 0;
-            continue;
-        }
         _launchPlugin(args, tls, policy, plugins[index].name);
         if (R_FAILED(args->result))
             break;
@@ -800,7 +790,8 @@ static void _launchRun(LaunchState* args, ounce::CompilerTlsScope& tls) {
     if (R_FAILED(args->result) && hen_starts_plugins) {
         // RO or game arming did not start, so HEN, which starts the plugins
         // from game arming, never will: they start here, as before, so that a
-        // failed step never leaves the console without its plugins.
+        // failed step never leaves the console without its plugins. They get
+        // one core then: all cores need LayeredFS.
         const Result startup_result = args->result;
         const BootstrapOperation startup_stage = args->stage;
         args->result = 0;

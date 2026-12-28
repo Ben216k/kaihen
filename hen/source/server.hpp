@@ -153,6 +153,9 @@ class HenServer {
     Result getFilesystemProcess(Handle* out_process);
     Result openPlugin(const HenPluginName& name, Handle* out_session);
     void removePlugin(u32 index);
+    Result addGameModules(const HenGameModuleFolder& folder, u32 session);
+    void removeGameModules(u32 session);
+    void publishGameModules();
     void removeExitedPlugins();
 
     // Plugin actions
@@ -223,6 +226,14 @@ class HenServer {
     Handle homebrew_processes_[MaxSessions] = {};
     PluginRecord plugins_[HEN_MAX_PLUGINS] = {};
     u32 plugin_count_ = 0;
+    /// The folders whose modules games get, each until its homebrew session
+    /// closes.
+    struct GameModules {
+        HenGameModuleFolder folder;
+        u32 session; ///< Its index in homebrew_sessions_.
+    };
+    GameModules game_modules_[HEN_MAX_GAME_MODULE_FOLDERS] = {};
+    u32 game_module_count_ = 0;
     /// The program ID that the plugins were last told (0 for the Home Menu),
     /// or PublishUnknown, which makes the next step tell every plugin.
     static constexpr u64 PublishUnknown = ~static_cast<u64>(0);
@@ -272,7 +283,6 @@ class HenServer {
     bool takeover_clean_ = false;
     struct QueuedPlugin {
         HenPluginName name = {};
-        bool multicore = false;
     };
     /// The plugins to start after a reload or at boot, or null.
     QueuedPlugin* reload_plugins_ = nullptr;
@@ -286,7 +296,7 @@ class HenServer {
     /// is over, and reload_plugins_ then holds them (boot_plugins_listed_).
     bool boot_plugins_taken_ = false;
     bool boot_plugins_listed_ = false;
-    /// How long boot waits for LayeredFS before starting a multi-core plugin.
+    /// How long boot waits for LayeredFS before starting the plugins.
     u64 boot_layeredfs_deadline_ = 0;
     /// plugin-status.txt's text, built as the plugins are started.
     char* boot_status_ = nullptr;

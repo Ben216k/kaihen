@@ -280,6 +280,7 @@ void HenServer::closeSession(SessionRef session) {
     if (session.kind != SessionKind::Homebrew) {
         return;
     }
+    removeGameModules(session.index);
     if (session.index == reload_client_index_) {
         // The application that asked for a reload was closed. The reloader's
         // thread may still copy its handle to the new HEN.
@@ -552,6 +553,15 @@ void HenServer::serveHomebrewCommand(const ReceivedRequest& request, u32 index,
     case HenHomebrewCommand_GetFilesystemProcess:
         reply.result = getFilesystemProcess(&reply.copy_handle);
         break;
+    case HenHomebrewCommand_AddGameModules: {
+        HenGameModuleFolder folder;
+        if (request.data_size < sizeof(folder)) {
+            break;
+        }
+        std::memcpy(&folder, request.data, sizeof(folder));
+        reply.result = addGameModules(folder, index);
+        break;
+    }
     case HenHomebrewCommand_GetServiceManager:
         // A session of the program's own on the SM proxy, never the master:
         // SM closes a session after a malformed request, and the master
@@ -907,6 +917,49 @@ Result HenServer::openPlugin(const HenPluginName& name, Handle* out_session) {
         return rc;
     }
     return MAKERESULT(Module_Libnx, LibnxError_NotFound);
+}
+
+/// Games get the folder's modules while the session is open.
+Result HenServer::addGameModules(const HenGameModuleFolder& folder, u32 session) {
+    if (!ounce::isGameModuleFolder(folder.path)) {
+        return MAKERESULT(Module_Libnx, LibnxError_BadInput);
+    }
+    for (u32 index = 0; index < game_module_count_; index++) {
+        if (game_modules_[index].session == session ||
+            ounce::samePluginName(game_modules_[index].folder.path, folder.path)) {
+            return MAKERESULT(Module_Libnx, LibnxError_AlreadyInitialized);
+        }
+    }
+    if (game_module_count_ == HEN_MAX_GAME_MODULE_FOLDERS) {
+        return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    }
+    game_modules_[game_module_count_++] = {folder, session};
+    publishGameModules();
+    hen::logWrite("hen game modules: %s added", folder.path);
+    return 0;
+}
+
+void HenServer::removeGameModules(u32 session) {
+    for (u32 index = 0; index < game_module_count_; index++) {
+        if (game_modules_[index].session != session) {
+            continue;
+        }
+        hen::logWrite("hen game modules: %s removed", game_modules_[index].folder.path);
+        game_module_count_--;
+        for (u32 next = index; next < game_module_count_; next++) {
+            game_modules_[next] = game_modules_[next + 1];
+        }
+        publishGameModules();
+        return;
+    }
+}
+
+void HenServer::publishGameModules() {
+    HenGameModuleFolder folders[HEN_MAX_GAME_MODULE_FOLDERS] = {};
+    for (u32 index = 0; index < game_module_count_; index++) {
+        folders[index] = game_modules_[index].folder;
+    }
+    layeredfs_.setModuleFolders(folders, game_module_count_);
 }
 
 void HenServer::removePlugin(u32 index) {
@@ -1593,7 +1646,6 @@ Result HenServer::listReloadPlugins() {
         QueuedPlugin& entry = reload_plugins_[reload_plugin_count_++];
         entry = {};
         std::memcpy(entry.name.name, folders[index].name, sizeof(entry.name.name));
-        entry.multicore = folders[index].multicore;
     }
     return rc == PathNotFound ? 0 : rc;
 }
@@ -1630,18 +1682,15 @@ void HenServer::stepReloadPlugins() {
         reload_plugin_attempts_ = 0;
         return;
     }
-    // After a reload the plugins wait here for LayeredFS. At boot they are
-    // asked for at once; each start still waits (stepPluginAction) until the
-    // Loader gate is free and LayeredFS is not installing (canPause), so in
-    // practice they start as soon as LayeredFS's installation is done, which
-    // begins the moment game arming is idle. LayeredFS's own steps wait while
-    // a start has the gate. The two never run at the same time.
+    // The plugins wait here for LayeredFS, which hands them their sessions on
+    // all cores (PluginLauncher::startNewProcess). Each start also waits
+    // (stepPluginAction) until the Loader gate is free. LayeredFS's own steps
+    // wait while a start has the gate. The two never run at the same time.
     if (!boot && !layeredfs_.settled() && armGetSystemTick() < takeover_deadline_) {
         return;
     }
-    if (boot && reload_plugin_next_ < reload_plugin_count_ &&
-        reload_plugins_[reload_plugin_next_].multicore && !layeredfs_.settled() &&
-        armGetSystemTick() < boot_layeredfs_deadline_) {
+    if (boot && !game_failed && reload_plugin_next_ < reload_plugin_count_ &&
+        !layeredfs_.settled() && armGetSystemTick() < boot_layeredfs_deadline_) {
         return;
     }
     if (game_failed) {
@@ -1740,7 +1789,6 @@ void HenServer::findBootPlugins() {
             entry = {};
             std::memcpy(entry.name.name, folder.name, sizeof(entry.name.name));
             entry.name.name[sizeof(entry.name.name) - 1] = '\0';
-            entry.multicore = folder.multicore;
             break;
         }
         case ounce::PluginFolderState_Manual:
@@ -1809,8 +1857,6 @@ void HenServer::recordBootPluginOutcome(const HenPluginName& name) {
         }
     } else if (status.result == KAIHEN_RESULT_PLUGIN_BUSY) {
         text = "not started: a game or program was still being loaded";
-    } else if (status.result == KAIHEN_RESULT_MULTICORE_UNAVAILABLE) {
-        text = "not started: multi-core plugins require LayeredFS on a supported FS build";
     }
     recordBootPlugin(name.name, text, status.process_id ? 0 : status.stage,
                      status.process_id ? 0 : status.result);
