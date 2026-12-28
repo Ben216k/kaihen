@@ -7,8 +7,7 @@
 #                                acquisition
 #     kaihen/bin/hen/main        kaiHEN
 #     kaihen/bin/game/main       nx-hbloader
-#     kaihen/bin/attach/subsdk   the attach module that LayeredFS adds to games, with
-#                                the frame counter (subsdk_fps; subsdk_cpu without)
+#     kaihen/bin/attach/subsdk   the attach module that LayeredFS adds to games
 #     kaihen/bin/creport/rtld    the rtld that LayeredFS adds to creport
 #     kaihen/bootstrap.bin       the native bootstrap, for loaders that read it
 #                                from the card (Civ-Autoloader)
@@ -100,10 +99,9 @@ kaihen:
 	$(MAKE) -f Makefile
 
 # kaiHEN's changes to nx-hbloader, applied in name order to the pinned commit.
-# hbloader-core-sampler.patch: the attach module's core sampler, for homebrew
-# (Status Monitor reads it through ro:dmnt). hbloader-frame-counter.patch: a
-# frame-rate block 0x100 after it, whose address each program gets as the ABI
-# entry 'OFPS'; a libounce that knows the key counts its pictures there.
+# hbloader-frame-counter.patch: a frame-rate block, whose address each program
+# gets as the ABI entry 'OFPS'; a libounce that knows the key counts its
+# pictures there, and Status Monitor reads it through ro:dmnt.
 # A changed patch rebuilds hbloader.
 HBLOADER_PATCHES := $(sort $(wildcard release/patches/hbloader-*.patch))
 
@@ -141,9 +139,7 @@ stage: kaihen $(HBLOADER)/build/clean/main \
 	cp ro/build/main $(STAGE)/sdcard/kaihen/bin/ro/main
 	cp $(HBMENU)/build/nro/nro/hbmenu.nro $(STAGE)/sdcard/hbmenu.nro
 	cp hen/build/main $(STAGE)/sdcard/kaihen/bin/hen/main
-	cp attach/build/subsdk_fps $(STAGE)/sdcard/kaihen/bin/attach/subsdk
-	cp attach/build/subsdk $(STAGE)/sdcard/kaihen/bin/attach/subsdk_cpu
-	cp attach/build/subsdk_fps $(STAGE)/sdcard/kaihen/bin/attach/subsdk_fps
+	cp attach/build/subsdk $(STAGE)/sdcard/kaihen/bin/attach/subsdk
 	cp creport/build/rtld $(STAGE)/sdcard/kaihen/bin/creport/rtld
 	cp $(HBLOADER)/build/clean/main $(STAGE)/sdcard/kaihen/bin/game/main
 	cp $(SHARED_LIBRARIES) $(STAGE)/sdcard/kaihen/lib/
