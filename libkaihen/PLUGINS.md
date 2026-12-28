@@ -109,12 +109,30 @@ Missing keys, and keys with the wrong type, keep the defaults shown above. A
 file that is not a single JSON object, or is larger than 1 KiB, uses all
 defaults. (An `auto_start` key, read by earlier builds, is ignored.)
 
+Every plugin may use all 8 CPU cores (`0..7`). There is no setting for it: a
+plugin decides by the cores that it gives its threads, and one that names none
+stays on the default core. HEN starts it as the System Pool `bsdsocket` program
+(`0400000000000012`), which also allows `svcCreateSharedMemory` (`0x50`) and
+`svcMapTransferMemory` (`0x51`). Two things to know:
+
+- The main thread's stack is 8 KiB. A plugin that needs more calls
+  `pluginRunWithStack()` first thing in `main()`.
+- That program cannot register `mig:usr`, so HEN hands the plugin its sessions
+  through a broker that LayeredFS adds to FS, which needs this libkaihen. A
+  plugin built with an older one exits without taking them, and HEN then starts
+  it again as before, on one core. The same goes for every plugin when
+  LayeredFS is off or does not know the FS build. `svcGetInfo` with
+  `InfoType_CoreMask` tells a plugin which cores it has.
+
 `flags/manual.flag` (an empty file; its contents are not read) keeps a plugin
 from starting at boot and on a HEN reload; it can still be started with
 `henRunPluginAction`. It is the user's setting, in a file of its own, so that
 updating a plugin, which may replace `toolbox.json`, keeps it. Tools that
 switch "start at boot" on and off (sysmodule managers) create or delete this
 file and leave `toolbox.json` alone.
+
+A plugin can also have the modules of a folder added to games as they start,
+for as long as it runs: `henAddGameModules` (`../attach/README.md`).
 
 Plugins with `flags/manual.flag`, folders without a matching
 `.nso`, and `.nso` files that are truncated or not NSOs are listed as not
