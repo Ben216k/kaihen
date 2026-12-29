@@ -373,6 +373,7 @@ extern "C" void layeredfsRetireCodeFsMount(void* object) {
     // The native release decremented the wrapper reference from one to zero
     // before reaching this branch. The interface is still intact until the
     // displaced load resumes the native destructor.
-    LayeredFs::retireCodeFsBinding(
-        layeredfsCodeFsBindings, static_cast<uint8_t*>(object) + 8);
+    uint8_t* const filesystem = static_cast<uint8_t*>(object) + 8;
+    LayeredFs::releaseCodeFsPackageDonor(layeredfsCodeFsBindings, filesystem);
+    LayeredFs::retireCodeFsBinding(layeredfsCodeFsBindings, filesystem);
 }

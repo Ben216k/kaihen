@@ -179,6 +179,11 @@ bool readCodeFsModuleFolders(const CodeFsBindingTable* table, CodeFsModuleFolder
 bool isCodeFsPackageDonor(const CodeFsBindingTable* table,
                           const void* filesystem_interface);
 
+/// Forgets the package donor when FS releases it. FS may give its address to
+/// the next program's code mount.
+void releaseCodeFsPackageDonor(CodeFsBindingTable* table,
+                               const void* filesystem_interface);
+
 struct CodeFsDirectoryLease {
     CodeFsDirectoryBinding* slot;
     void* filesystem;
