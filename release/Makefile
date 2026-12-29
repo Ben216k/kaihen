@@ -7,8 +7,8 @@
 #                                acquisition
 #     kaihen/bin/hen/main        kaiHEN
 #     kaihen/bin/game/main       nx-hbloader
-#     kaihen/bin/attach/subsdk   the attach module that LayeredFS adds to games, with
-#                                the frame counter (subsdk_fps; subsdk_cpu without)
+#     kaihen/bin/attach/subsdk   the attach module that LayeredFS adds to games
+#     kaihen/bin/creport/rtld    the rtld that LayeredFS adds to creport
 #     kaihen/bootstrap.bin       the native bootstrap, for loaders that read it
 #                                from the card (Civ-Autoloader)
 #     kaihen/lib/                the shared libraries of dynamically linked
@@ -26,7 +26,8 @@
 #   make -f release/Makefile RELEASE_ZIP=FILE \
 #       HBLOADER_URL=... HBLOADER_COMMIT=... HBMENU_URL=... HBMENU_COMMIT=... \
 #       OUNCESHELL_URL=... OUNCESHELL_COMMIT=... VERSION=...
-# VERSION is the release's version, for kaihen/system.json.
+# VERSION is the release's version, for kaihen/system.json and creport's
+# reports.
 DEVKITPRO ?= /opt/devkitpro
 RELEASE_ZIP ?= build/kaiHEN.zip
 VERSION ?= dev
@@ -98,10 +99,9 @@ kaihen:
 	$(MAKE) -f Makefile
 
 # kaiHEN's changes to nx-hbloader, applied in name order to the pinned commit.
-# hbloader-core-sampler.patch: the attach module's core sampler, for homebrew
-# (Status Monitor reads it through ro:dmnt). hbloader-frame-counter.patch: a
-# frame-rate block 0x100 after it, whose address each program gets as the ABI
-# entry 'OFPS'; a libounce that knows the key counts its pictures there.
+# hbloader-frame-counter.patch: a frame-rate block, whose address each program
+# gets as the ABI entry 'OFPS'; a libounce that knows the key counts its
+# pictures there, and Status Monitor reads it through ro:dmnt.
 # A changed patch rebuilds hbloader.
 HBLOADER_PATCHES := $(sort $(wildcard release/patches/hbloader-*.patch))
 
@@ -132,15 +132,15 @@ stage: kaihen $(HBLOADER)/build/clean/main \
 	rm -rf $(STAGE)
 	mkdir -p $(STAGE)/sdcard/kaihen/bin/ro $(STAGE)/sdcard/kaihen/bin/hen \
 		$(STAGE)/sdcard/kaihen/bin/game $(STAGE)/sdcard/kaihen/bin/attach \
+		$(STAGE)/sdcard/kaihen/bin/creport \
 		$(STAGE)/sdcard/kaihen/lib $(STAGE)/sdcard/switch/ounceshell
 	cp bootstrap/build/bootstrap.bin $(STAGE)/bootstrap.bin
 	cp bootstrap/build/bootstrap.bin $(STAGE)/sdcard/kaihen/bootstrap.bin
 	cp ro/build/main $(STAGE)/sdcard/kaihen/bin/ro/main
 	cp $(HBMENU)/build/nro/nro/hbmenu.nro $(STAGE)/sdcard/hbmenu.nro
 	cp hen/build/main $(STAGE)/sdcard/kaihen/bin/hen/main
-	cp attach/build/subsdk_fps $(STAGE)/sdcard/kaihen/bin/attach/subsdk
-	cp attach/build/subsdk $(STAGE)/sdcard/kaihen/bin/attach/subsdk_cpu
-	cp attach/build/subsdk_fps $(STAGE)/sdcard/kaihen/bin/attach/subsdk_fps
+	cp attach/build/subsdk $(STAGE)/sdcard/kaihen/bin/attach/subsdk
+	cp creport/build/rtld $(STAGE)/sdcard/kaihen/bin/creport/rtld
 	cp $(HBLOADER)/build/clean/main $(STAGE)/sdcard/kaihen/bin/game/main
 	cp $(SHARED_LIBRARIES) $(STAGE)/sdcard/kaihen/lib/
 	sh release/system-manifest.sh "$(VERSION)" $(STAGE)/sdcard $(SYSTEM_COMPONENTS)

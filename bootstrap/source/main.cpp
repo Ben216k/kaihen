@@ -790,7 +790,8 @@ static void _launchRun(LaunchState* args, ounce::CompilerTlsScope& tls) {
     if (R_FAILED(args->result) && hen_starts_plugins) {
         // RO or game arming did not start, so HEN, which starts the plugins
         // from game arming, never will: they start here, as before, so that a
-        // failed step never leaves the console without its plugins.
+        // failed step never leaves the console without its plugins. They get
+        // one core then: all cores need LayeredFS.
         const Result startup_result = args->result;
         const BootstrapOperation startup_stage = args->stage;
         args->result = 0;
