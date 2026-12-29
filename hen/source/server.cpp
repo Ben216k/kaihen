@@ -1183,6 +1183,8 @@ void HenServer::beginPluginAction() {
     request.action = static_cast<HenPluginAction>(action_.action);
     request.old_control = INVALID_HANDLE;
     request.handoff_ready = layeredfs_.handoffReady();
+    request.serves_creport = layeredfs_.servesCode();
+    request.creport_setting = layeredfs_.creportSetting();
     if (PluginProcess* process = findPluginProcess(action_.name)) {
         request.old_process = process->process_id;
         request.old_closing = process->closing;
